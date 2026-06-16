@@ -21,11 +21,11 @@
           # First run: `nix build --keep-going` fails and prints the real hashes.
           # Paste each "got: sha256-..." value below, then rebuild.
           # ---------------------------------------------------------------------------
-          tsBase = "https://huggingface.co/roneneldan/TinyStories-8M/resolve/main";
+          tsBase = "https://huggingface.co/roneneldan/TinyStories-1M/resolve/main";
           tsFetch = file: hash: pkgs.fetchurl { url = "${tsBase}/${file}"; sha256 = hash; };
 
-          tsModelBin        = tsFetch "pytorch_model.bin"       "sha256-IsNVv6vrwfbIYbP116gB6Wx/baSvS7D3eACWq4LqZxY=";
-          tsConfig          = tsFetch "config.json"            "sha256-X/FrA760RmveUgRpqBWi1DnhaJZlXRFRw7RGhrOHpC0=";
+          tsModelBin        = tsFetch "pytorch_model.bin"       "sha256-B/lgnqiCuBY/87I9QOK4LLcV1AljG+sVyEsWTzh32uc=";
+          tsConfig          = tsFetch "config.json"            "sha256-/3TDDV67WrHaDy6kea33GXxQS0K1UiqFjDNKuR7UlYw=";
           tsTokenizer       = tsFetch "tokenizer.json"         "sha256-9u09MHAQwkTCKu/73gX0Gc8nfCPmTPmLZzysVEnP7/U=";
           tsTokenizerConfig = tsFetch "tokenizer_config.json"  "sha256-PXbaD9N0k/v80/D6l1d1PTH5Lhd569kTCAm0VUamAmE=";
           tsSpecialTokens   = tsFetch "special_tokens_map.json" "sha256-mEEhN65Dx3+K9S61GxnDU20yQstVM5Fn2EEAX6lKI7c=";
@@ -35,7 +35,7 @@
           # Cached after first successful build; only re-runs if hashes change.
           # ---------------------------------------------------------------------------
           tinyStoriesOnnx = pkgs.stdenvNoCC.mkDerivation {
-            name = "tinystories-8m-onnx-int8";
+            name = "tinystories-1m-onnx-int8";
             dontUnpack = true;
 
             # optimum 2.x in nixpkgs lacks exporters/onnx; use torch.onnx.export directly
@@ -146,11 +146,18 @@ PYEOF
           default = pkgs.stdenvNoCC.mkDerivation {
             name = "trmn";
             src = ./.;
-            dontBuild = true;
+            nativeBuildInputs = [ pkgs.nodejs ];
+            buildPhase = ''
+              mkdir -p assets/objects
+              node scripts/gen-book.mjs assets/objects/book.glb
+            '';
             installPhase = ''
-              mkdir -p $out/model/TinyStories-8M
+              mkdir -p $out/model/TinyStories-1M
               cp $src/index.html $out/
-              cp -r ${tinyStoriesOnnx}/* $out/model/TinyStories-8M/
+              cp $src/life.js    $out/
+              cp $src/stats.mjs  $out/
+              cp -r assets $out/assets
+              cp -r ${tinyStoriesOnnx}/* $out/model/TinyStories-1M/
             '';
           };
         }
@@ -168,6 +175,18 @@ PYEOF
       });
 
       apps = forEachSystem (pkgs: {
+        stats =
+          let
+            statsApp = pkgs.writeShellApplication {
+              name = "trmn-stats";
+              runtimeInputs = [ pkgs.nodejs ];
+              text = ''
+                node ${self.packages.${pkgs.system}.default}/stats.mjs
+              '';
+            };
+          in
+          { type = "app"; program = "${statsApp}/bin/trmn-stats"; };
+
         default =
           let
             caddyfile = pkgs.writeText "Caddyfile" ''
