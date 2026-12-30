@@ -164,10 +164,16 @@ function showFav() { const on = !!life?.channel && isFav(life.channel.name); $('
 const onNow = new Map(), mine = () => [...new Set([...namesIn('favorites'), ...namesIn('channels')])]; let guide = null;
 const row = n => { const g = onNow.get(n); return `<i>${g?.ch ?? '···'}</i><b>${esc(n)}</b><span>${esc(g?.text || '')}</span>`; };
 function listings(names) {
-  if (!names.length) return;
-  if (!guide) { try { guide = new Worker(new URL('./guide-worker.js', import.meta.url), { type: 'module' }); } catch { return; } guide.onerror = e => console.info('listings:', e.message);
-    guide.onmessage = ({ data }) => { onNow.set(data.name, data); broadcast.also(data); if (mode === 'gate') for (const li of $('recent').querySelectorAll('li')) if (li.dataset.name === data.name) li.querySelector('[data-do=go]').innerHTML = row(data.name); }; }
+  if (!names.length || !guideOn()) return;
   guide.postMessage({ names, ms: player.now() });
+}
+let jury = null;
+/** The last seven days of every channel in the list, for the weekly awards. */
+const judges = () => new Promise(ok => { const names = [...new Set([...(life?.channel ? [life.channel.name] : []), ...mine()])].slice(0, 12); if (!names.length || !guideOn()) return ok([]); const t = setTimeout(ok, 30000, []); jury = l => { clearTimeout(t); jury = null; ok(l); }; guide.postMessage({ awards: true, names, ms: player.now() }); });
+function guideOn() {
+  if (!guide) { try { guide = new Worker(new URL('./guide-worker.js', import.meta.url), { type: 'module' }); } catch { return false; } guide.onerror = e => console.info('listings:', e.message);
+    guide.onmessage = ({ data }) => { if (data.awards) return jury?.(data.awards); onNow.set(data.name, data); broadcast.also(data); if (mode === 'gate') for (const li of $('recent').querySelectorAll('li')) if (li.dataset.name === data.name) li.querySelector('[data-do=go]').innerHTML = row(data.name); }; }
+  return true;
 }
 setInterval(() => { if (!document.hidden && mode === 'gate') listings(mine()); else if (mode === 'watch') listings(mine().slice(0, 6)); }, 120000);
 /** The lists under the question: favorites first, then everything else that was watched, the latest first. */
@@ -201,7 +207,7 @@ $('recent').onclick = e => {
   lists(); const to = [...$('recent').querySelectorAll('li')].find(l => l.dataset.name === (act === 'fav' ? n : near)); (to?.querySelector(`[data-do=${act}]`) || $('name')).focus({ preventScroll: true });
 };
 $('fav').onclick = () => { const n = life?.channel?.name; if (n) { setFav(n, !isFav(n)); showFav(); } };
-const broadcast = makeBroadcast({ $, store, director, audio, captions, backstage: () => crew(), now: () => player.now(),
+const broadcast = makeBroadcast({ $, store, director, audio, captions, backstage: () => crew(), now: () => player.now(), judges,
   hold() { player.life = null; setMode('recap'); $('ending').hidden = true; app.classList.remove('ended'); director.frozen = false; director.calm = true; $('live').textContent = 'RECAP'; $('live').className = 'live off'; audio.pause(false); },
   resume() { if (!life) return; setMode('watch'); player.load(life); director.lose(); player.goLive(); syncLive(); } });
 $('recap').onclick = () => broadcast.offer(); $('cc').onclick = () => captions.toggle(); $('people').onclick = () => { const on = $('cast').hidden; $('people').setAttribute('aria-pressed', on); $('cast').hidden = !on; if (on) roll(); }; $('snap').onclick = async () => { const t = await broadcast.moment(); if (t) toast(t); };

@@ -4,6 +4,7 @@ import { generateDaySchedule } from '../schedule.js';
 import { castName } from '../names.js';
 import { latest, seasonBy, firstDay } from '../seasons.js';
 import { channelAt, slotNow, channelNo } from './live.js';
+import { week } from './awards.js';
 
 const days = new Map();
 function programme(name, season, ms) {
@@ -18,7 +19,13 @@ function programme(name, season, ms) {
   }
   if (days.size > 600) days.clear(); days.set(key, out); return out;
 }
-onmessage = ({ data: { names, season, ms } }) => {
+/** The last seven days of a channel, for the weekly awards; null when it is not on air or in mourning. */
+function judged(name, season, ms) {
+  const s = seasonBy(season ?? latest(ms)), who = castName(name, s.n); if (!who) return null;
+  const life = simulateLife(who.seed, who); life.masterSeed ??= who.seed; life.channel = { start: Date.parse(s.start), from: firstDay(life) }; const w = week(life, ms); return w && { name, ch: channelNo(who.seed), ...w };
+}
+onmessage = ({ data: { names, season, ms, awards } }) => {
+  if (awards) { postMessage({ awards: names.map(n => { try { return judged(n, season, ms); } catch (e) { console.warn('awards:', n, e.message); return null; } }).filter(Boolean) }); return; }
   for (const name of names) {
     let r = null; try { r = programme(name, season, ms); } catch (e) { console.warn('guide:', name, e.message); }
     if (!r) { postMessage({ name }); continue; } const slot = slotNow(ms), now = r.list.findLast(x => x[0] <= slot);

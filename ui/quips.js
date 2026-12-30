@@ -1,7 +1,7 @@
 // quips.js — everything Dot and Gus say off the cuff. One line per quip; "a | b" is an exchange: one host starts, the other answers.
 // Rules: {name} is the star, and the star is "they"; a line has to be true for every moment its pool can meet; under 90 letters a turn;
 // nobody makes fun of death or illness. To add lines, just write them. scripts/check-recap.mjs reads them all.
-const pool = s => s.trim().split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(' | '));
+export const pool = s => s.trim().split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(' | '));
 
 export const FRAME = {
   open: pool(`

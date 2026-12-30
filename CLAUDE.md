@@ -15,6 +15,7 @@ node scripts/check-schedule.mjs   # ~339k days: slots, vocabulary, coverage, cas
 node scripts/season.mjs           # launched seasons must not have changed; --launch starts the last season of the list now (--next: a new one)
 node scripts/check-episodes.mjs    # every event falls on a day that is broadcast; days after big events follow at once
 node scripts/check-recap.mjs       # recaps: enough items, everybody's facts, whole sentences (--show SEED DAY prints them)
+node scripts/check-specials.mjs   # holidays on the right dates, birthdays, adverts, awards (--show prints a ceremony)
 node scripts/check-world.mjs      # weather, food, belongings
 node scripts/shot.mjs '/index.html?dev#seed=1&day=9000&slot=20&pause=1' out.png 1440 900   # headless screenshot
 ```
@@ -42,12 +43,15 @@ After a season is launched its lives are fixed: changes to `life.js`, `world.js`
 | File | Purpose |
 |---|---|
 | `index.html`, `ui/` | Page shell; `main.js` wires all, `player.js` time, `timeline.js`, `panels.js`, `data.js`, `talk.js` (LLM) |
-| `ui/broadcast.js` | Television: the recap with its two hosts, the "While you were away" card, the news strip, the picture to send |
+| `ui/broadcast.js` | Television: the recap with its two hosts, the birthday, holiday and awards shows (`SHOWS`), the advert break, the "While you were away" card, the news strip, the picture to send |
 | `ui/biography.js` | What a whole-life recap says about everybody (birth, family, work, marriages, children, now), the goodbye screens of the shorter ones, and which moments are picked: ranked, never random |
 | `ui/quips.js` | Everything Dot and Gus say off the cuff, by mood and by topic; add lines there, one per row |
+| `ui/occasions.js` | Real holidays (also Jewish, Muslim, Lunar) by the viewer's calendar, birthdays, and the lines for them; days of mourning are `solemn`: no jokes, no adverts |
+| `ui/adverts.js` | The invented sponsors, one per row; their models are `PRODUCTS` in `render/sets/studio.js` (preview: `/dev/preview.html?page=/dev/adverts-preview.js`) |
+| `ui/awards.js` | The weekly awards: `week()` judges one channel (in the guide worker), `ceremony()` compares them |
 | `ui/captions.js`, `ui/story-worker.js` | Subtitles: TinyStories makes up what people say, the voices speak it. Off by default on phones (18 MB) |
 | `ui/guide-worker.js` | What is on now on every channel in the viewer's list |
-| `render/sets/studio.js` | `show/studio`, the hosts' desk, and `show/portrait`, the family photograph; never used by a schedule |
+| `render/sets/studio.js` | `show/studio`, the hosts' desk, `show/portrait`, the family photograph, and `show/advert`; never used by a schedule |
 | `ui/audio.js` | All sound, made in code: lo-fi music, room sounds by location, voices. Starts only on a click |
 | `ui/voice.js`, `ui/voice-worker.js` | The invented language: runs the tiny-trmn-tts model (`assets/voice/voice.bin`) in plain JS + WASM SIMD |
 | `friends.js`, `names.js`, `names-data.js` | Name → seed, sex, how it is written; `friends.js` is edited by hand |
