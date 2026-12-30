@@ -174,20 +174,40 @@ PYEOF
               cp $src/locations.js        $out/
               cp $src/schedule-debug.mjs  $out/
               cp $src/stats.mjs           $out/
+              cp $src/chronicle.js        $out/
+              cp $src/world.js $src/food.js $src/belongings.js $src/names.js $src/names-data.js $src/friends.js $src/seasons.js $out/
+              cp -r $src/render $src/ui $src/vendor $out/
               cp -r assets $out/assets
               cp -r ${tinyStoriesOnnx}/* $out/model/TinyStories-1M/
+
+              # Hard budget: the whole site stays under 50 MB, and the host refuses any file over 25 MiB.
+              size=$(du -sb --apparent-size $out | cut -f1)
+              echo "site size: $size bytes"
+              if [ "$size" -gt 50000000 ]; then echo "over the 50 MB budget" >&2; exit 1; fi
+              big=$(find $out -type f -size +26214400c)
+              if [ -n "$big" ]; then echo "over 25 MiB per file: $big" >&2; exit 1; fi
             '';
           };
         }
       );
 
-      devShells = forEachSystem (pkgs: {
+      devShells = forEachSystem (pkgs:
+        let
+          makeTemplates = pkgs.writeShellApplication {
+            name = "make-templates";
+            runtimeInputs = [ pkgs.blender ];
+            text = ''
+              blender --background --python scripts/make-templates.py
+            '';
+          };
+        in {
         default = pkgs.mkShell {
-          buildInputs = with pkgs; [ nixpkgs-fmt ];
+          buildInputs = with pkgs; [ nixpkgs-fmt nodejs blender makeTemplates ];
           shellHook = ''
             echo "trmn dev shell"
-            echo "Build: nix build"
-            echo "Serve: nix run"
+            echo "Build:          nix build"
+            echo "Serve:          nix run"
+            echo "Make templates: make-templates"
           '';
         };
       });
@@ -199,7 +219,7 @@ PYEOF
               name = "trmn-stats";
               runtimeInputs = [ pkgs.nodejs ];
               text = ''
-                node ${self.packages.${pkgs.system}.default}/stats.mjs
+                node ${self.packages.${pkgs.system}.default}/stats.mjs "$@"
               '';
             };
           in

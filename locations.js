@@ -1,96 +1,163 @@
-// locations.js — Deterministic per-location appearance properties.
-// generateLocationProps(locationId, masterSeed, playerState, eventLog?)
-//   → { wallColor: number, floorColor: number, conditionalMeshes: Set<string> }
+// locations.js — Deterministic per-location appearance properties. Node-safe: no three.js here.
+// generateLocationProps(locationId, masterSeed, playerState, eventLog?, homeInfo?)
+//   → { wallColor, floorColor, accent: number, conditionalMeshes: Set<string> }
 //
 // playerState fields: { age, wealthLevel, numChildren, jobTier, inCollege, retired, currentDay }
-// conditionalMeshes: set of IF_<NAME> mesh names that should be visible in the loaded GLB scene.
+// conditionalMeshes: set of IF_<NAME> flags describing what the place should contain.
 
 import { makeRng } from './life.js';
 
-const WALL_PALETTES = {
-  home:       [0xd4c5a9, 0xb8c4d0, 0xc9d4b8, 0xe8d5c4, 0xd0c8d8],
-  office:     [0xc8d0d8, 0xd8d0c8, 0xe0e0e0],
-  school:     [0xd8e8d0, 0xe8d8c0, 0xd0d8e8],
-  university: [0xd4ccc0, 0xc8d0cc, 0xe0d8cc],
-  dorm:       [0xd8d0c8, 0xc8ccd8, 0xd0d8c8],
-  default:    [0xd0d0d0, 0xc8ccc8, 0xd4d0cc],
+// [wall, floor, accent] triplets, picked together so a place is always in one harmony.
+// Looked up by full id first, then by the part before the slash.
+const SCHEMES = {
+  home: [
+    [0xecd2ac, 0xa9794e, 0xc97b5a], [0xb9c9ae, 0xa87c52, 0xd9a441], [0xe5bda0, 0x9a6b48, 0x4f8f8f],
+    [0xa9c2c4, 0xb08357, 0xe07a5f], [0xe9d9b8, 0x8f6546, 0x6f8b57], [0xd8b4ad, 0xa5764f, 0x6d4a5e],
+    [0xc9bfd2, 0xa77d58, 0xd9a441], [0xe8c98f, 0x946a49, 0x4d6d92],
+  ],
+  friend_home: [[0xa7c0a4, 0x9a6b48, 0xe07a5f], [0xe3b48f, 0xa87c52, 0x3c6350], [0xb7b4d0, 0x8f6546, 0xf3d58a], [0xe6cf9a, 0x9a6b48, 0xa8553f]],
+  dorm: [[0xd9cdb4, 0x8f7a66, 0x4f8f8f], [0xc3cdd2, 0x9c8166, 0xe07a5f], [0xd6c1a6, 0x7f7468, 0x6d4a5e]],
+  hotel: [[0xc99a86, 0x7a4a45, 0xd9a441], [0x8fae9f, 0x7a5538, 0xf0b48c], [0xd9bd8e, 0x5f4a5a, 0x7a3440]],
+  car: [[0xdcc09a, 0x565a63, 0xe07a5f], [0xb9d8c2, 0x565a63, 0x4f8f8f], [0xf0b48c, 0x565a63, 0xd9a441]],
+  transit: [[0xe6d6b4, 0x6c6a66, 0x4f8f8f], [0xc9d8c8, 0x6f6660, 0xe07a5f], [0xe2c8a4, 0x5f6468, 0xd9a441]],
+  street: [[0xc97b5a, 0xa7a196, 0xd9a441], [0xdcc09a, 0x9c968c, 0x4f8f8f], [0xd9929a, 0xa7a196, 0x3c6350]],
+  neighborhood: [[0xf2e3c6, 0x86a860, 0xc97b5a], [0xb9d8c2, 0x8aa65e, 0xa8553f], [0xf0b48c, 0x7f9f5d, 0x4d6d92]],
+  airport: [[0xdfe0d6, 0xb3aca0, 0xd9a441], [0xcfdcd9, 0xa7a196, 0xe07a5f]],
+  airplane: [[0xf1ead9, 0x4d6d92, 0xe07a5f], [0xe6e9e2, 0x4f7374, 0xd9a441]],
+  train_station: [[0xc97b5a, 0xa7a196, 0x3c6350], [0xdcc09a, 0x9c8f80, 0x7a3440]],
+  gas_station: [[0xf2e3c6, 0x6b6c70, 0xe07a5f], [0xb9d8c2, 0x6b6c70, 0xa8553f], [0xf3d58a, 0x6b6c70, 0x4f8f8f]],
+  abroad: [[0xf2e3c6, 0xdcc09a, 0x4d6d92], [0xf0b48c, 0xc9a77c, 0x4f8f8f], [0xe8c98f, 0xb99570, 0xa8553f]],
+  'abroad/temple': [[0xa8553f, 0xb8ab93, 0xd9a441], [0xe07a5f, 0xc4b595, 0x3c6350], [0xdcc09a, 0xa7a196, 0x7a3440]],
+  school: [[0xd9e0bd, 0xb58d63, 0xe07a5f], [0xefd9ae, 0xa7805c, 0x4f8f8f], [0xbdd3d3, 0xb08a62, 0xd9a441]],
+  university: [[0xd8c7a6, 0x8a6347, 0x7a3440], [0xc4cdbd, 0x8f6a4c, 0x2d3b55], [0xe2cfa9, 0x7a5538, 0x3c6350]],
+  hospital: [[0xcfe0d6, 0xbfc4ba, 0x4f8f8f], [0xe6dfcd, 0xb7bdb6, 0xd9929a], [0xc9dbe0, 0xc2bfb4, 0xe07a5f]],
+  doctor_office: [[0xcfe0d0, 0xb99b78, 0xe07a5f], [0xe9dcc2, 0xa9b0a8, 0x4f8f8f]],
+  therapy_office: [[0xd2c3a2, 0xa0734d, 0x6f8b57], [0xb7c4b0, 0x9a6b48, 0xc97b5a], [0xd9b9a4, 0x8f6546, 0x4f8f8f]],
+  courthouse: [[0xd8c39c, 0x7a5538, 0x7a3440], [0xcfc7b2, 0x6f4d36, 0x2d3b55]],
+  police_station: [[0xb8c4c4, 0x7d7a74, 0x2d3b55], [0xd6cbb0, 0x757269, 0x4d6d92]],
+  bank: [[0xe2d2ac, 0xa7a196, 0x3c6350], [0xcdd2c4, 0x9c8a74, 0xd9a441]],
+  care_home: [[0xe9d3b4, 0xa98866, 0x9db38a], [0xd9c5c2, 0xa58562, 0x4f8f8f], [0xc9d6bd, 0xac8b68, 0xd9929a]],
+  cemetery: [[0xa7a196, 0x7d9560, 0x6d4a5e]],
+  chapel: [[0xeadbbb, 0x7a5538, 0x7a3440], [0xd9ccb8, 0x8a6347, 0x4d6d92]],
+  office: [[0xd9cdb5, 0x7d8580, 0x4f8f8f], [0xc3ccc9, 0x8b7a68, 0xe07a5f], [0xe0c9a6, 0x6f7a80, 0x3c6350]],
+  cafeteria: [[0xefd9ae, 0xb3a58e, 0xe07a5f], [0xc6d8c4, 0xb8a68a, 0xd9a441]],
+  job_site: [[0xdcc09a, 0x9c7a55, 0xd9a441]],
+  store: [[0xf0dcb4, 0xb0a48f, 0xe07a5f], [0xc4d8cc, 0xab9b84, 0xa8553f], [0xe8c2a4, 0xb5a58c, 0x4f8f8f]],
+  studio: [[0xe9dfca, 0xa9845f, 0xe07a5f], [0xc9bfd2, 0x9b7b5c, 0xd9a441]],
+  workshop: [[0xc7a77c, 0x8a7765, 0xa8553f], [0xa9b7a6, 0x857361, 0xd9a441]],
+  restaurant_kitchen: [[0xdfe0d2, 0xa8553f, 0x8d979f], [0xcddad2, 0x8d877c, 0xe07a5f]],
+  farm: [[0xa8553f, 0x9c7a55, 0xd9a441], [0x8c4a32, 0xa48258, 0x6f8b57]],
+  factory: [[0xa9b2ac, 0x77736c, 0xd9a441], [0xc0ab8f, 0x6f6e6c, 0xe07a5f]],
+  salon: [[0xeec3b4, 0xc9b59a, 0x6d4a5e], [0xbfd8cc, 0xb9a386, 0xd9929a]],
+  newsroom: [[0x7f9aa6, 0x5d6470, 0xe07a5f], [0xc9bda4, 0x6b6660, 0x4d6d92]],
+  venue: [[0xd8a78c, 0x7a5538, 0xf3d58a], [0xc9bfd2, 0x8a6347, 0xd9a441]],
+  bar: [[0x7a4a45, 0x5b4232, 0xd9a441], [0x3c5a57, 0x664836, 0xe07a5f], [0x5d4a60, 0x5b4232, 0xf0b48c]],
+  cafe: [[0xe3c49a, 0x8a6347, 0x3c6350], [0xb4c6ae, 0x9a6b48, 0xc97b5a], [0xe0ac90, 0x7a5538, 0x4f8f8f]],
+  restaurant: [[0xb8705a, 0x6f4d36, 0xf3d58a], [0x6f8b7a, 0x7a5538, 0xd9a441], [0xd9b48a, 0x6f4d36, 0x7a3440]],
+  cinema: [[0x7a3440, 0x4a3038, 0xd9a441], [0x2d3b55, 0x3a3340, 0xe07a5f]],
+  gym: [[0xd5cbb4, 0xb08357, 0xe07a5f], [0xb7c8cc, 0x6b6c70, 0xd9a441]],
+  museum: [[0xf1ead9, 0xa9845f, 0x7a3440], [0xd9d6c6, 0x9c968c, 0x4d6d92]],
+  concert: [[0x4a3a55, 0x33302f, 0xff7d9c], [0x2d3b55, 0x33302f, 0xd9a441]],
+  casino: [[0x7a3440, 0x6a3a2f, 0xd9a441], [0x3c6350, 0x5b2f3a, 0xf3d58a]],
+  arcade: [[0x4a3f66, 0x2f2b40, 0xff7d9c], [0x2f4f5f, 0x2b2c3c, 0xf3d58a]],
+  supermarket: [[0xf0e6cc, 0xc9c2b0, 0x6f8b57], [0xd5e0d0, 0xc4bcaa, 0xe07a5f]],
+  bookshop: [[0x7f9a86, 0x8a6347, 0xd9a441], [0xd9b98c, 0x7a5538, 0x7a3440]],
+  swimming_pool: [[0xcfe3dc, 0xe0d2b4, 0x5fa3b5], [0xf0d9b8, 0xd5cbb4, 0x4f8f8f]],
+  stadium: [[0xcfc7b2, 0x7f9f5d, 0xe07a5f]],
+  amusement_park: [[0xf0b48c, 0xc9b18a, 0xe07a5f], [0xb9d8c2, 0xc9b18a, 0xd9929a]],
+  rooftop: [[0xa8553f, 0x8d8378, 0xf3d58a], [0xb99570, 0x7d7a74, 0x4f8f8f]],
+  community_hall: [[0xe6d3a8, 0xa9794e, 0x4f8f8f], [0xc9d3b8, 0x9a6b48, 0xc97b5a]],
+  park: [[0xdcc09a, 0x86a860, 0xe07a5f]], beach: [[0xf2e3c6, 0xe6cc9c, 0x4f8f8f]],
+  forest: [[0x5b4232, 0x6f8b57, 0xd9a441]], campsite: [[0xe07a5f, 0x7f9155, 0xd9a441], [0xd9a441, 0x7f9155, 0x4f8f8f]],
+  mountain: [[0xa7a196, 0x8c9a6e, 0xe07a5f]], lake: [[0xb08357, 0x7f9f5d, 0xa8553f]],
+  festival: [[0xf3d58a, 0x86a860, 0xd9929a], [0xf0b48c, 0x86a860, 0x4f8f8f]],
+  zoo: [[0xdcc09a, 0xb99f74, 0x5f9460]], garden_center: [[0xd9e0bd, 0xb58d63, 0xc97b5a]],
+  // town
+  bakery: [[0xf3dfb8, 0xb58d63, 0xc97b5a], [0xf0c9b0, 0xc9b59a, 0x4f8f8f], [0xcfe0d0, 0xa9845f, 0xe07a5f]],
+  barber: [[0xd6e0dc, 0x5d6470, 0xa8553f], [0xe6d2ac, 0x3f4650, 0x7a3440], [0x8fae9f, 0x6b4a36, 0xd9a441]],
+  laundromat: [[0xbfe0dc, 0xd9d2c0, 0xe07a5f], [0xf3d9a0, 0xc4c8c4, 0x4d6d92], [0xf0c4b8, 0xd5cbb4, 0x4f8f8f]],
+  market: [[0xe07a5f, 0xb3aa9a, 0xf3d58a], [0x4f8f8f, 0xa7a196, 0xe07a5f], [0xd9a441, 0xb0a48f, 0x3c6350]],
+  library: [[0xe3d3ae, 0x7a5538, 0x3c6350], [0xb7c4b0, 0x8a6347, 0x7a3440], [0xcfc7b2, 0x6f4d36, 0x4d6d92]],
+  post_office: [[0xf0dcae, 0x9c8f80, 0x4d6d92], [0xe6cfc0, 0x8f8a80, 0xa8553f], [0xd2dcd4, 0x9a7f66, 0xd9a441]],
+  vet: [[0xd6e8cf, 0xc4bcaa, 0xe07a5f], [0xf0e0bc, 0xb5bdb6, 0x4f8f8f], [0xcfe0e6, 0xc9b59a, 0x6f8b57]],
+  dentist: [[0xd4ebe4, 0xc6cbc4, 0xe07a5f], [0xf1e6d0, 0xb9c4c6, 0x4f8f8f], [0xdcd8ea, 0xc4bfb2, 0xd9a441]],
+  daycare: [[0xf6dd9a, 0xc99f6c, 0xe07a5f], [0xc4e2cf, 0xc49a6c, 0xd9929a], [0xf3c6b0, 0xb58d63, 0x4f8f8f]],
+  bowling: [[0x5d4a72, 0xb98a58, 0xff9d5c], [0x2f5f66, 0xc09664, 0xf3d58a], [0x7a3a48, 0xa9794e, 0x9fd8ea]],
+  ice_rink: [[0xc6dcea, 0xe6eff4, 0xe07a5f], [0xe6d9c4, 0xe2edf2, 0x4d6d92]],
+  karaoke: [[0x5a3a66, 0x33283c, 0xff7d9c], [0x2d4566, 0x2b2c3c, 0xf3d58a], [0x7a3440, 0x3a2830, 0x9fd8ea]],
+  dance_studio: [[0xf0dcc8, 0xc09664, 0xd9929a], [0xd2dde0, 0xb08357, 0xe07a5f], [0xdccbe0, 0xa9794e, 0x4f8f8f]],
+  pottery_studio: [[0xe6cba4, 0x9c8166, 0xc97b5a], [0xc4d0bc, 0x8f7a66, 0xa8553f], [0xe9dfca, 0xa7805c, 0x4f8f8f]],
+  climbing_gym: [[0xb9c4c8, 0x5f6b78, 0xe07a5f], [0xe2cda4, 0x59636b, 0x4f8f8f], [0xc7a77c, 0x4d5f66, 0xf3d58a]],
+  theatre: [[0x7a3440, 0x5b4232, 0xd9a441], [0x3c4f60, 0x664836, 0xe07a5f], [0x54405f, 0x5b4232, 0xf0b48c]],
+  // out of doors
+  pier: [[0xf2e3c6, 0xa9845f, 0xe07a5f], [0xb9d8dc, 0x9a7a58, 0xd9a441]], harbour: [[0xc97b5a, 0xa7a196, 0x4d6d92], [0xe6cc9c, 0x9c968c, 0xa8553f]],
+  ski_slope: [[0xb08357, 0xe6eff4, 0xe07a5f], [0xa8553f, 0xe2ecf2, 0xd9a441]], desert: [[0xe0a878, 0xe3bd84, 0xa8553f], [0xd89a78, 0xdcb07a, 0x4f8f8f]],
+  hot_spring: [[0xb8a488, 0x8c9a7e, 0xe07a5f], [0x9db0a4, 0x8f8a80, 0xd9a441]], river: [[0xb08357, 0x86a860, 0xe07a5f]],
+  allotment: [[0xc9b184, 0x8a9f58, 0xe07a5f], [0x9db8a4, 0x7f9155, 0xd9a441]], boat: [[0xf6efde, 0xb08357, 0x4d6d92], [0xf0dcb4, 0xa06f45, 0xe07a5f], [0xcfe0dc, 0xa9845f, 0xa8553f]],
+  train: [[0xd9cdb0, 0x6f5a56, 0x3c6350], [0xc4d2d0, 0x5f6468, 0xe07a5f], [0xe2c4a4, 0x5a4a52, 0x7a3440]], bike_path: [[0xdcc09a, 0x86a860, 0xe07a5f]],
+  lighthouse: [[0xf4ead6, 0x8f9f6a, 0xe07a5f], [0xf0e0c4, 0x9a9f78, 0x4d6d92]], countryside: [[0xe6cc9c, 0x93a85c, 0xa8553f], [0xc97b5a, 0x86a860, 0xd9a441]],
+  show: [[0x33404a, 0x33302f, 0x9fd8ea], [0x43384a, 0x33302f, 0xffd9a0]],
+  'show/edge': [[0x9cc9dd, 0xcfd0c8, 0xf7f3ea]],
+  default: [[0xe6d6b8, 0xa58562, 0xc97b5a], [0xcdd2c4, 0x9a7f66, 0x4f8f8f], [0xe0c2a8, 0x8f755f, 0xd9a441]],
 };
 
-const FLOOR_PALETTES = {
-  home:       [0x8b6f47, 0x9e8a6a, 0xa09070, 0x7a7060],
-  office:     [0x808080, 0x909090, 0x6a7a6a],
-  school:     [0x707878, 0x6a7a70, 0x787070],
-  university: [0x686060, 0x70686a, 0x787068],
-  default:    [0x787878, 0x707070, 0x686868],
+// A home whose style is known (homeInfo from world.js) wears colours that suit it.
+const HOME_STYLES = {
+  cottage: [[0xecd2ac, 0xa9794e, 0xc97b5a], [0xe8c98f, 0x946a49, 0x4d6d92], [0xc6d2b4, 0xa87c52, 0xd9929a], [0xe5bda0, 0x9a6b48, 0x4f8f8f]],
+  modern: [[0xe9e2d2, 0xb99b78, 0xe07a5f], [0xd3d9d4, 0xa98866, 0x4f8f8f], [0xc9bfd2, 0xa77d58, 0xd9a441], [0xe3d0bc, 0x8f7a66, 0x3c6350]],
+  industrial: [[0xc4b8a6, 0x7f7468, 0xe07a5f], [0xa9b2ac, 0x857361, 0xd9a441], [0xb8a294, 0x6f6660, 0x4f8f8f]],
+  farmhouse: [[0xe9d9b8, 0x8f6546, 0x6f8b57], [0xf0dcb4, 0xa06f45, 0xa8553f], [0xb9c9ae, 0xa87c52, 0xd9a441]],
+  townhouse: [[0xa9c2c4, 0xb08357, 0xe07a5f], [0xd8b4ad, 0xa5764f, 0x6d4a5e], [0x9db39a, 0x7a5538, 0xd9a441], [0xd9c08c, 0x8a6347, 0x7a3440]],
+  bungalow: [[0xf0c49c, 0xa9794e, 0x4f8f8f], [0xc4dcc8, 0xb08357, 0xe07a5f], [0xf3d9a0, 0x9a6b48, 0xc97b5a]],
+  brick_block: [[0xd9cdb4, 0x9c8166, 0x4f8f8f], [0xdcb8a0, 0x8f755f, 0x4d6d92], [0xbcc8c4, 0x9a7f66, 0xe07a5f], [0xe0cf98, 0x8f6f54, 0xa8553f]],
+  loft: [[0xc9a48c, 0x8a6f58, 0x3c6350], [0xd2c8b6, 0x7f6a58, 0xe07a5f], [0x9fb0b4, 0x8a6347, 0xd9a441]],
+  cabin: [[0xc99a68, 0x8a5f40, 0xa8553f], [0xb98a5c, 0x94694a, 0x3c6350], [0xd2ac7c, 0x7a5538, 0x4d6d92]],
 };
 
-function palettePick(rng, map, locationId) {
-  const category = locationId.split('/')[0];
-  const palette = map[category] || map.default;
-  return palette[(rng() * palette.length) | 0];
-}
+const category = id => id.split('/')[0];
+const NEW_ADDRESS = new Set(['move_city', 'first_apartment', 'buy_home', 'sell_home', 'move_care_home']);
 
 function countMoves(eventLog, upToDay) {
   let n = 0;
   for (const [day, evs] of eventLog) {
     if (day > upToDay) continue;
-    for (const e of evs) if (e.id === 'move_city') n++;
+    for (const e of evs) if (NEW_ADDRESS.has(e.id)) n++;
   }
   return n;
 }
 
 // Stable per-location PRNG offset, well outside life (0–36500) and schedule (50000+) ranges.
-function rngOffset(locationId, masterSeed, playerState, eventLog) {
-  if (locationId.startsWith('home')) {
-    const moves = eventLog ? countMoves(eventLog, playerState.currentDay ?? 0) : 0;
-    return 200000 + moves;
-  }
-  if (locationId.startsWith('office'))     return 300000;
-  if (locationId.startsWith('school'))     return 301000;
-  if (locationId.startsWith('university') || locationId.startsWith('dorm')) return 302000;
-  // Hash remaining location IDs into 303000–399999
+// Rooms of one building share an offset, so its rooms share a scheme.
+function rngOffset(locationId, playerState, eventLog) {
+  const cat = category(locationId);
+  if (cat === 'home') return 200000 + (eventLog ? countMoves(eventLog, playerState?.currentDay ?? 0) : 0);
   let h = 0;
-  for (let i = 0; i < locationId.length; i++) h = (Math.imul(h, 31) + locationId.charCodeAt(i)) | 0;
+  for (let i = 0; i < cat.length; i++) h = (Math.imul(h, 31) + cat.charCodeAt(i)) | 0;
   return 303000 + (Math.abs(h) % 97000);
 }
 
-// Returns the set of IF_<NAME> mesh names that should be visible.
-function resolveConditionalMeshes(locationId, { age, numChildren, wealthLevel, jobTier }) {
+// Returns the set of IF_<NAME> flags that apply.
+function resolveConditionalMeshes(locationId, { age, numChildren, wealthLevel, jobTier } = {}) {
   const v = new Set();
-
   if (locationId === 'home/bedroom') {
-    if (age < 3)              v.add('IF_CRIB');
-    else if (age < 13)        v.add('IF_CHILD_BED');
-    else                      v.add('IF_ADULT_BED');
+    v.add(age < 3 ? 'IF_CRIB' : age < 13 ? 'IF_CHILD_BED' : 'IF_ADULT_BED');
     v.add(wealthLevel > 70 ? 'IF_TV_LARGE' : 'IF_TV_SMALL');
   }
-
-  if (locationId === 'home/children_room') {
-    if (numChildren > 0)  { v.add('IF_CRIB'); v.add('IF_CHILD_TOYS'); }
-  }
-
+  if (locationId === 'home/children_room' && numChildren > 0) { v.add('IF_CRIB'); v.add('IF_CHILD_TOYS'); }
   if (locationId === 'home/living_room') {
     v.add(wealthLevel > 70 ? 'IF_TV_LARGE' : 'IF_TV_SMALL');
     v.add(wealthLevel > 50 ? 'IF_SOFA_NICE' : 'IF_SOFA_BASIC');
   }
-
-  if (locationId === 'office' || locationId === 'office/conference') {
-    v.add(jobTier >= 3 ? 'IF_EXEC_DESK' : 'IF_BASIC_DESK');
-  }
-
-  if (locationId === 'dorm/room') {
-    v.add('IF_DORM_BED');
-    v.add('IF_STUDY_LAMP');
-  }
-
+  if (locationId === 'office' || locationId === 'office/conference') v.add(jobTier >= 3 ? 'IF_EXEC_DESK' : 'IF_BASIC_DESK');
+  if (locationId === 'dorm/room') { v.add('IF_DORM_BED'); v.add('IF_STUDY_LAMP'); }
   return v;
 }
 
-export function generateLocationProps(locationId, masterSeed, playerState, eventLog) {
-  const rng = makeRng(masterSeed, rngOffset(locationId, masterSeed, playerState, eventLog));
-  return {
-    wallColor:         palettePick(rng, WALL_PALETTES, locationId),
-    floorColor:        palettePick(rng, FLOOR_PALETTES, locationId),
-    conditionalMeshes: resolveConditionalMeshes(locationId, playerState),
-  };
+export function generateLocationProps(locationId, masterSeed, playerState, eventLog, homeInfo) {
+  const styled = homeInfo?.key != null && category(locationId) === 'home' && HOME_STYLES[homeInfo.style];
+  let offset = rngOffset(locationId, playerState, eventLog);
+  if (styled) { let h = 0; for (const c of String(homeInfo.key)) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; offset = 201000 + Math.abs(h) % 9000; }
+  const rng = makeRng(masterSeed, offset), list = styled || SCHEMES[locationId] || SCHEMES[category(locationId)] || SCHEMES.default;
+  const [wallColor, floorColor, accent] = list[(rng() * list.length) | 0];
+  return { wallColor, floorColor, accent, conditionalMeshes: resolveConditionalMeshes(locationId, playerState) };
 }

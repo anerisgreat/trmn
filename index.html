@@ -2,667 +2,93 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14151c">
+  <meta name="description" content="A whole life, broadcast by hidden cameras. Every seed is another star.">
   <title>trmn</title>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      background: #07090d;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      min-height: 100vh;
-      padding: 2rem 0;
-      gap: 1.5rem;
-    }
-
-    #stage {
-      width: min(88vw, calc(88vh * 2.39));
-      aspect-ratio: 2.39 / 1;
-      position: relative;
-      overflow: hidden;
-      background: linear-gradient(to bottom,
-        #09111f 0%,
-        #122240 40%,
-        #1e3a5e 62%,
-        #1f3318 100%
-      );
-    }
-
-    canvas {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-    }
-
-    #stage::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(ellipse at 50% 60%, transparent 35%, rgba(0,0,0,0.72) 100%);
-      pointer-events: none;
-    }
-
-    #chat {
-      width: min(88vw, calc(88vh * 2.39));
-      background: #111520;
-      border: 1px solid #2a3550;
-      font-family: 'Courier New', Courier, monospace;
-      font-size: 0.8rem;
-      line-height: 1.6;
-    }
-
-    #chat-log {
-      padding: 0.75rem 1.1rem;
-      min-height: 3.5rem;
-      max-height: 8rem;
-      overflow-y: auto;
-    }
-
-    .exchange { margin-bottom: 0.35rem; }
-    .you { color: #8a9ab8; }
-    .him { color: #5a8a5a; font-style: italic; }
-    .him::before { content: '— '; }
-    #status { color: #4a6080; }
-
-    #chat-input {
-      border-top: 1px solid #2a3550;
-      padding: 0.45rem 1.1rem;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .chevron { color: #4a6080; user-select: none; }
-
-    #msg {
-      flex: 1;
-      background: transparent;
-      border: none;
-      color: #8a9ab8;
-      font-family: inherit;
-      font-size: inherit;
-      outline: none;
-      caret-color: #4a6e4a;
-    }
-    #msg::placeholder { color: #3a5060; }
-    #msg:disabled { opacity: 0.4; cursor: not-allowed; }
-
-    #debug {
-      width: min(88vw, calc(88vh * 2.39));
-      background: #0d1120;
-      border: 1px solid #2a3550;
-      font-family: 'Courier New', Courier, monospace;
-      font-size: 0.75rem;
-      color: #7a8aaa;
-    }
-    #debug summary {
-      padding: 0.4rem 1.1rem;
-      cursor: pointer;
-      color: #3a5070;
-      user-select: none;
-      list-style: none;
-    }
-    #debug summary::-webkit-details-marker { display: none; }
-    #debug[open] summary { color: #6a8ab0; border-bottom: 1px solid #1e2a40; }
-    #debug-body {
-      padding: 0.6rem 1.1rem 0.8rem;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 0.35rem 1.5rem;
-    }
-    .d-row { display: flex; flex-direction: column; gap: 0.1rem; }
-    .d-row label { color: #3a5070; font-size: 0.68rem; }
-    .d-row input[type=range] { width: 100%; accent-color: #3d6b8f; cursor: pointer; }
-    .d-row select {
-      background: #0d1120; color: #7a8aaa;
-      border: 1px solid #2a3550; font-family: inherit; font-size: inherit;
-      padding: 0.2rem; cursor: pointer;
-    }
-    .d-full { grid-column: 1 / -1; }
-    #debug-btns { grid-column: 1 / -1; display: flex; gap: 0.5rem; margin-top: 0.2rem; }
-    #debug-btns button {
-      background: #0d1120; color: #3a7a4a; border: 1px solid #2a3550;
-      font-family: inherit; font-size: inherit; padding: 0.2rem 0.7rem; cursor: pointer;
-    }
-    #debug-btns button:hover { background: #131d30; color: #5a9a6a; }
-    #debug-props {
-      grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem;
-      margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid #1e2a40;
-      align-items: center;
-    }
-    .d-prop { display: flex; align-items: center; gap: 0.35rem; }
-    .d-swatch { width: 13px; height: 13px; border: 1px solid #3a4a60; flex-shrink: 0; display: inline-block; }
-    #debug-meshes { color: #4a5a70; font-size: 0.68rem; flex: 1 1 100%; }
-  </style>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%2314151c'/%3E%3Ccircle cx='8' cy='8' r='4' fill='%23e8745c'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./ui/style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+  <link rel="modulepreload" href="./vendor/three.module.min.js">
+  <link rel="modulepreload" href="./life.js">
+  <link rel="modulepreload" href="./schedule.js">
+  <link rel="modulepreload" href="./world.js">
+  <link rel="modulepreload" href="./food.js">
+  <link rel="modulepreload" href="./belongings.js">
+  <link rel="modulepreload" href="./chronicle.js">
+  <link rel="modulepreload" href="./locations.js">
+  <link rel="modulepreload" href="./render/kit.js">
+  <link rel="modulepreload" href="./render/props.js">
+  <link rel="modulepreload" href="./render/characters.js">
+  <link rel="modulepreload" href="./render/faces.js">
+  <link rel="modulepreload" href="./render/director.js">
+  <link rel="modulepreload" href="./render/sets/home.js">
 </head>
 <body>
-  <div id="stage">
-    <canvas id="c"></canvas>
-  </div>
-
-  <div id="chat">
-    <div id="chat-log">
-      <div id="status">loading model…</div>
-    </div>
-    <div id="chat-input">
-      <span class="chevron">›</span>
-      <input id="msg" type="text" placeholder="speak to him" disabled autocomplete="off" spellcheck="false">
-    </div>
-  </div>
-
-  <details id="debug">
-    <summary>▸ scene debug</summary>
-    <div id="debug-body">
-      <div class="d-row d-full">
-        <label>location</label>
-        <select id="d-loc"></select>
-      </div>
-      <div class="d-row">
-        <label>age — <span id="d-age-v">30</span></label>
-        <input type="range" id="d-age" min="0" max="100" value="30">
-      </div>
-      <div class="d-row">
-        <label>wealth — <span id="d-wealth-v">50</span></label>
-        <input type="range" id="d-wealth" min="0" max="100" value="50">
-      </div>
-      <div class="d-row">
-        <label>children — <span id="d-children-v">0</span></label>
-        <input type="range" id="d-children" min="0" max="10" value="0">
-      </div>
-      <div class="d-row">
-        <label>job tier — <span id="d-tier-v">2</span></label>
-        <input type="range" id="d-tier" min="0" max="4" value="2">
-      </div>
-      <div class="d-row">
-        <label>moves — <span id="d-moves-v">0</span></label>
-        <input type="range" id="d-moves" min="0" max="20" value="0">
-      </div>
-      <div id="debug-btns">
-        <button id="d-sync">sync from today</button>
-        <button id="d-load">load scene</button>
-      </div>
-      <div id="debug-props">
-        <div class="d-prop">
-          <span class="d-swatch" id="d-wall-sw"></span>
-          wall <span id="d-wall-hex"></span>
+  <div id="app">
+    <main id="broadcast">
+      <section id="stage" aria-label="The broadcast">
+        <canvas id="c" role="img" aria-label="Low-poly scene from a life"></canvas>
+        <div class="osd osd-tl">
+          <span class="live" id="live">LIVE</span>
+          <button class="cam" id="cam" title="Next camera (C)"></button>
         </div>
-        <div class="d-prop">
-          <span class="d-swatch" id="d-floor-sw"></span>
-          floor <span id="d-floor-hex"></span>
+        <div class="osd osd-tr">
+          <span class="clock" id="clock"></span>
+          <span class="air" id="air"></span>
+          <span class="date" id="date"></span>
+          <span class="day" id="day"></span>
         </div>
-        <div id="debug-meshes"></div>
-      </div>
-    </div>
-  </details>
-
-  <!-- onnxruntime-web: loaded as a global before the ES modules -->
-  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
-
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
-      "@huggingface/transformers": "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3/dist/transformers.min.js"
-    }
-  }
-  </script>
-
-  <!-- Life story simulation (runs synchronously before render) -->
-  <script type="module">
-    import { simulateLife, getDay, DAYS } from './life.js';
-    import { generateDaySchedule } from './schedule.js';
-
-    // Seed from wall-clock seconds so same second → same story everywhere
-    const masterSeed = (Date.now() / 1000) | 0;
-    const { traits, buf, eventLog, people } = simulateLife(masterSeed);
-
-    // Current day: seconds elapsed since an arbitrary epoch tied to the seed
-    // (one real second = one simulated day keeps it simple and fast-moving)
-    const currentDay = Math.min(masterSeed % DAYS, DAYS - 1);
-    const today      = getDay(buf, currentDay);
-
-    const dayEvents = eventLog.get(currentDay) || [];
-    const schedule  = generateDaySchedule(today, traits, dayEvents, currentDay, masterSeed);
-
-    window.__life = { traits, buf, eventLog, people, today, currentDay, masterSeed, schedule };
-  </script>
-
-  <!-- Three.js scene -->
-  <script type="module">
-    import * as THREE from 'three';
-    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-    import { generateLocationProps } from './locations.js';
-
-    // ── Scene pack loader ──────────────────────────────────────────────────────
-    // Fetches scenes.pack once; subsequent loadLocationScene() calls slice from it.
-
-    let _packBuffer = null;
-    let _packManifest = null;
-    let _dataOffset = 0;
-
-    async function loadPack() {
-      try {
-        const res = await fetch('/assets/scenes/scenes.pack');
-        if (!res.ok) return;
-        _packBuffer = await res.arrayBuffer();
-        const manifestLen = new DataView(_packBuffer).getUint32(0, true);
-        _packManifest = JSON.parse(new TextDecoder().decode(_packBuffer.slice(4, 4 + manifestLen)));
-        _dataOffset = 4 + manifestLen;
-      } catch { /* pack not built yet */ }
-    }
-
-    const _sceneCache = new Map();
-    async function loadLocationScene(locationId) {
-      if (!_packManifest) return null;
-      if (_sceneCache.has(locationId)) return _sceneCache.get(locationId).clone();
-      const entry = _packManifest.scenes.find(s => s.id === locationId);
-      if (!entry) return null;
-      const glbSlice = _packBuffer.slice(_dataOffset + entry.offset, _dataOffset + entry.offset + entry.length);
-      const gltf = await new Promise((res, rej) => new GLTFLoader().parse(glbSlice, '', res, rej));
-      _sceneCache.set(locationId, gltf.scene);
-      return gltf.scene.clone();
-    }
-
-    function applyLocationProps(threeScene, props) {
-      threeScene.traverse(obj => {
-        if (!obj.isMesh) return;
-        if (obj.name.startsWith('IF_')) {
-          obj.visible = props.conditionalMeshes.has(obj.name);
-          return;
-        }
-        if (obj.name === 'WALLS' || obj.name === 'FLOOR') {
-          obj.material = obj.material.clone();
-          obj.material.color.setHex(obj.name === 'WALLS' ? props.wallColor : props.floorColor);
-        }
-      });
-    }
-
-    loadPack();
-
-    // ──────────────────────────────────────────────────────────────────────────
-
-    const canvas = document.getElementById('c');
-    const stage  = document.getElementById('stage');
-
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-
-    const scene = new THREE.Scene();
-
-    const camera = new THREE.PerspectiveCamera(26, 2.39, 0.1, 100);
-    camera.position.set(0.5, 1.6, 6.5);
-    camera.lookAt(0, 1.0, 0);
-
-    scene.add(new THREE.AmbientLight(0x7a99bb, 0.7));
-
-    const key = new THREE.DirectionalLight(0xffd580, 1.5);
-    key.position.set(-4, 7, 3);
-    scene.add(key);
-
-    const fill = new THREE.DirectionalLight(0x3355aa, 0.35);
-    fill.position.set(4, 3, 5);
-    scene.add(fill);
-
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(40, 40, 6, 6),
-      new THREE.MeshLambertMaterial({ color: 0x273d1c, flatShading: true })
-    );
-    ground.rotation.x = -Math.PI / 2;
-    scene.add(ground);
-
-    const hillVerts = new Float32Array([
-      -9, 0, -9,   -5.5, 2.8, -9,   -2, 0, -9,
-      -4, 0, -9,   -0.5, 3.5, -9,    3, 0, -9,
-       1, 0, -9,    5.0, 2.3, -9,    9, 0, -9,
-    ]);
-    const hillGeo = new THREE.BufferGeometry();
-    hillGeo.setAttribute('position', new THREE.BufferAttribute(hillVerts, 3));
-    scene.add(new THREE.Mesh(hillGeo, new THREE.MeshBasicMaterial({ color: 0x162212, side: THREE.DoubleSide })));
-
-    function box(w, h, d, color) {
-      return new THREE.Mesh(
-        new THREE.BoxGeometry(w, h, d),
-        new THREE.MeshLambertMaterial({ color, flatShading: true })
-      );
-    }
-
-    const SKIN  = 0xcc8855;
-    const SHIRT = 0x3d6b8f;
-    const PANTS = 0x2b3347;
-    const SHOE  = 0x18120c;
-
-    const at = (mesh, x, y, z) => { mesh.position.set(x, y, z); return mesh; };
-
-    // Head uses a material array so the front face (+z, index 4) can receive a face texture.
-    const skinMat = new THREE.MeshLambertMaterial({ color: SKIN, flatShading: true });
-    const faceMat = new THREE.MeshLambertMaterial({ color: SKIN, flatShading: true });
-    const headMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.40, 0.36),
-      [skinMat, skinMat, skinMat, skinMat, faceMat, skinMat]
-    );
-    headMesh.position.set(0, 1.88, 0);
-
-    const man = new THREE.Group();
-    man.add(
-      headMesh,
-      at(box(0.60, 0.58, 0.30, SHIRT),   0,      1.34,  0   ),
-      at(box(0.58, 0.20, 0.28, PANTS),   0,      0.95,  0   ),
-      at(box(0.24, 0.34, 0.24, PANTS),  -0.17,   0.68,  0   ),
-      at(box(0.21, 0.38, 0.21, PANTS),  -0.17,   0.31,  0   ),
-      at(box(0.21, 0.12, 0.38, SHOE),   -0.17,   0.06,  0.06),
-      at(box(0.24, 0.34, 0.24, PANTS),   0.17,   0.68,  0   ),
-      at(box(0.21, 0.38, 0.21, PANTS),   0.17,   0.31,  0   ),
-      at(box(0.21, 0.12, 0.38, SHOE),    0.17,   0.06,  0.06),
-      at(box(0.20, 0.36, 0.20, SHIRT),  -0.41,   1.36,  0   ),
-      at(box(0.17, 0.34, 0.17, SKIN),   -0.41,   0.99,  0   ),
-      at(box(0.20, 0.36, 0.20, SHIRT),   0.41,   1.36,  0   ),
-      at(box(0.17, 0.34, 0.17, SKIN),    0.41,   0.99,  0   ),
-    );
-    scene.add(man);
-
-    // --- Face texture compositing ---
-    function mulberry32(a) {
-      return () => {
-        a |= 0; a = a + 0x6D2B79F5 | 0;
-        let t = Math.imul(a ^ a >>> 15, 1 | a);
-        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-        return ((t ^ t >>> 14) >>> 0) / 4294967296;
-      };
-    }
-
-    async function loadFaceTexture(seed) {
-      const rng  = mulberry32(seed);
-      const pick = (arr) => arr[rng() * arr.length | 0];
-      const loadImg = (src) => new Promise(r => {
-        const i = new Image(); i.onload = () => r(i); i.src = src;
-      });
-      const [eyeImg, noseImg, mouthImg] = await Promise.all([
-        loadImg(`/assets/sprites/eyes/${pick(['eyes_1', 'eyes_2'])}.svg`),
-        loadImg(`/assets/sprites/nose/${pick(['nose_1', 'nose_2'])}.svg`),
-        loadImg(`/assets/sprites/mouth/${pick(['mouth_1', 'mouth_2'])}.svg`),
-      ]);
-      const canvas = new OffscreenCanvas(128, 128);
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#cc8855';
-      ctx.fillRect(0, 0, 128, 128);
-      ctx.drawImage(eyeImg,   0, 0, 128, 128);
-      ctx.drawImage(noseImg,  0, 0, 128, 128);
-      ctx.drawImage(mouthImg, 0, 0, 128, 128);
-      return new THREE.CanvasTexture(canvas);
-    }
-
-    loadFaceTexture(window.__life.masterSeed).then(tex => {
-      faceMat.map = tex;
-      faceMat.needsUpdate = true;
-    });
-
-    // --- Held object (book GLB) ---
-    new GLTFLoader().load('/assets/objects/book.glb', (gltf) => {
-      const book = gltf.scene;
-      book.position.set(0.48, 0.72, 0.1);
-      book.rotation.z = 0.4;
-      man.add(book);
-    });
-
-    function resize() {
-      const w = stage.clientWidth;
-      const h = stage.clientHeight;
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-    }
-    resize();
-    new ResizeObserver(resize).observe(stage);
-
-    const torso = man.children[1];
-    function animate(ms) {
-      requestAnimationFrame(animate);
-      const t = ms * 0.001;
-      man.rotation.y = Math.sin(t * 0.22) * 0.15;
-      torso.scale.y  = 1 + Math.sin(t * 1.4) * 0.012;
-      renderer.render(scene, camera);
-    }
-    animate(0);
-
-    // Expose scene loading for debug panel
-    let _activeLocScene = null;
-    window.__sceneLoader = {
-      async loadAndShow(locationId, props) {
-        if (_activeLocScene) { scene.remove(_activeLocScene); _activeLocScene = null; }
-        const group = await loadLocationScene(locationId);
-        if (!group) return false;
-        applyLocationProps(group, props);
-        scene.add(group);
-        _activeLocScene = group;
-        return true;
-      },
-    };
-  </script>
-
-  <!-- Debug panel logic -->
-  <script type="module">
-    import { SCENES } from './schedule.js';
-    import { generateLocationProps } from './locations.js';
-
-    // Populate location dropdown with sorted unique IDs
-    const locSel = document.getElementById('d-loc');
-    const locIds = [...new Set(Object.values(SCENES).map(s => s.location))].sort();
-    for (const id of locIds) {
-      const opt = document.createElement('option');
-      opt.value = opt.textContent = id;
-      locSel.appendChild(opt);
-    }
-
-    // Wire sliders so they display their value and refresh props on change
-    function bindSlider(inputId, labelId) {
-      const el = document.getElementById(inputId);
-      const lb = document.getElementById(labelId);
-      el.addEventListener('input', () => { lb.textContent = el.value; refresh(); });
-      return el;
-    }
-    const dAge      = bindSlider('d-age',      'd-age-v');
-    const dWealth   = bindSlider('d-wealth',   'd-wealth-v');
-    const dChildren = bindSlider('d-children', 'd-children-v');
-    const dTier     = bindSlider('d-tier',     'd-tier-v');
-    const dMoves    = bindSlider('d-moves',    'd-moves-v');
-    locSel.addEventListener('change', refresh);
-
-    function fakeEventLog(moveCount) {
-      const m = new Map();
-      for (let i = 0; i < moveCount; i++) m.set(i, [{ id: 'move_city' }]);
-      return m;
-    }
-
-    function toHex(n) { return '#' + n.toString(16).padStart(6, '0'); }
-
-    function refresh() {
-      const { masterSeed } = window.__life;
-      const playerState = {
-        age:          +dAge.value,
-        wealthLevel:  +dWealth.value,
-        numChildren:  +dChildren.value,
-        jobTier:      +dTier.value,
-        inCollege:    false,
-        retired:      false,
-        currentDay:   +dMoves.value,
-      };
-      const props = generateLocationProps(locSel.value, masterSeed, playerState, fakeEventLog(+dMoves.value));
-
-      document.getElementById('d-wall-sw').style.background  = toHex(props.wallColor);
-      document.getElementById('d-floor-sw').style.background = toHex(props.floorColor);
-      document.getElementById('d-wall-hex').textContent      = toHex(props.wallColor);
-      document.getElementById('d-floor-hex').textContent     = toHex(props.floorColor);
-      document.getElementById('debug-meshes').textContent    = props.conditionalMeshes.size
-        ? [...props.conditionalMeshes].join('  ')
-        : '—';
-      return props;
-    }
-
-    document.getElementById('d-sync').addEventListener('click', () => {
-      const { today, currentDay, eventLog } = window.__life;
-      let moves = 0;
-      for (const [d, evs] of eventLog) if (d <= currentDay) for (const e of evs) if (e.id === 'move_city') moves++;
-
-      dAge.value      = (currentDay / 365.25) | 0;
-      dWealth.value   = today.wealthLevel | 0;
-      dChildren.value = today.numChildren | 0;
-      dTier.value     = today.jobTier | 0;
-      dMoves.value    = Math.min(moves, 20);
-
-      document.getElementById('d-age-v').textContent      = dAge.value;
-      document.getElementById('d-wealth-v').textContent   = dWealth.value;
-      document.getElementById('d-children-v').textContent = dChildren.value;
-      document.getElementById('d-tier-v').textContent     = dTier.value;
-      document.getElementById('d-moves-v').textContent    = dMoves.value;
-      refresh();
-    });
-
-    document.getElementById('d-load').addEventListener('click', async () => {
-      const props = refresh();
-      const ok = await window.__sceneLoader?.loadAndShow(locSel.value, props);
-      if (!ok) {
-        const m = document.getElementById('debug-meshes');
-        m.textContent += '  [not in pack — add .blend file]';
-      }
-    });
-
-    refresh();
-  </script>
-
-  <!-- Inference: onnxruntime-web (global) + Transformers.js tokenizer -->
-  <script type="module">
-    import { env, AutoTokenizer } from '@huggingface/transformers';
-
-    // Load tokenizer files from our server, not HuggingFace Hub
-    env.localModelPath    = '/model/';
-    env.allowRemoteModels = false;
-    env.allowLocalModels = true;
-
-    const statusEl = document.getElementById('status');
-    const logEl    = document.getElementById('chat-log');
-    const msgEl    = document.getElementById('msg');
-
-    function setStatus(text) {
-      statusEl.textContent  = text;
-      statusEl.style.display = text ? 'block' : 'none';
-    }
-
-    function esc(s) {
-      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
-
-    function addExchange(you) {
-      const div = document.createElement('div');
-      div.className = 'exchange';
-      div.innerHTML  = `<span class="you">${esc(you)}</span><br><span class="him"></span>`;
-      logEl.appendChild(div);
-      logEl.scrollTop = logEl.scrollHeight;
-      return div.querySelector('.him');
-    }
-
-    function sampleTopK(logits, topK, temperature) {
-      const n = logits.length;
-      const pairs = new Array(n);
-      for (let i = 0; i < n; i++) pairs[i] = [logits[i] / temperature, i];
-      pairs.sort((a, b) => b[0] - a[0]);
-
-      let sum = 0;
-      const topPairs = pairs.slice(0, topK);
-      const exps = topPairs.map(([v, i]) => {
-        const e = Math.exp(v - topPairs[0][0]);
-        sum += e;
-        return [e, i];
-      });
-
-      let rand = Math.random() * sum;
-      for (const [e, i] of exps) {
-        rand -= e;
-        if (rand <= 0) return i;
-      }
-      return exps[exps.length - 1][1];
-    }
-
-    // ort is a global from the script tag above
-    let session  = null;
-    let tokenizer = null;
-
-    (async () => {
-      setStatus('loading model…');
-      try {
-        [tokenizer, session] = await Promise.all([
-          AutoTokenizer.from_pretrained('TinyStories-1M'),
-          ort.InferenceSession.create(
-            '/model/TinyStories-1M/onnx/model.onnx',
-            { executionProviders: ['wasm'] }
-          ),
-        ]);
-        setStatus('');
-        msgEl.disabled = false;
-        msgEl.focus();
-      } catch (e) {
-        setStatus('model not built yet — run: nix build');
-        console.error(e);
-        return;
-      }
-
-      msgEl.addEventListener('keydown', async (ev) => {
-        if (ev.key !== 'Enter' || msgEl.disabled) return;
-        const text = msgEl.value.trim();
-        if (!text) return;
-
-        msgEl.value   = '';
-        msgEl.disabled = true;
-        setStatus('thinking…');
-
-        const himEl = addExchange(text);
-
-        // TinyStories-1M is a story model — prompt it in story format, not dialogue
-        const prompt  = `A man was asked "${text}". He smiled and said, "`;
-        const encoded = tokenizer(prompt, { add_special_tokens: true });
-        const promptIds = Array.from(encoded.input_ids.data).map(Number);
-        let ids = [...promptIds];
-
-        const EOS     = 50256;
-        const MAX_NEW = 60;
-        const VOCAB   = 50257;
-
-        for (let step = 0; step < MAX_NEW; step++) {
-          const len   = ids.length;
-          const idBuf = new BigInt64Array(len);
-          for (let j = 0; j < len; j++) idBuf[j] = BigInt(ids[j]);
-
-          const result = await session.run({
-            input_ids: new ort.Tensor('int64', idBuf, [1, len]),
-          });
-
-          const logits = result.logits.data;
-          const base   = (len - 1) * VOCAB;
-          const slice  = logits.subarray(base, base + VOCAB);
-
-          const nextId = sampleTopK(slice, 40, 0.9);
-          if (nextId === EOS) break;
-
-          ids.push(nextId);
-
-          const raw = tokenizer.decode(ids.slice(promptIds.length), { skip_special_tokens: true });
-          const genText = raw.replace(/"/g, '');
-          const sentenceMatch = genText.match(/^(.*?[.!?])/s);
-          if (sentenceMatch) { himEl.textContent = sentenceMatch[1]; break; }
-          himEl.textContent = genText;
-          logEl.scrollTop = logEl.scrollHeight;
-        }
-
-        if (!himEl.textContent) himEl.textContent = '…';
-        setStatus('');
-        msgEl.disabled = false;
-        msgEl.focus();
-      });
-    })();
-  </script>
+        <div class="lower" id="lower">
+          <p class="who" id="who"></p>
+          <h1 id="scene-label"></h1>
+          <p class="detail" id="detail"></p>
+          <p class="headline" id="headline"></p>
+        </div>
+        <div id="remote">
+          <label id="season-pick" hidden><span class="sr">Season</span><select id="season"></select></label>
+          <button id="mute" class="icon" aria-pressed="false" aria-label="Sound on" title="Sound on or off (M)"><svg viewBox="0 0 20 20"><path d="M3 7.5h3.2L11 3.5v13l-4.8-4H3z"/><path class="s-on" d="M13 6.2a5 5 0 0 1 0 7.6M15 3.8a8.4 8.4 0 0 1 0 12.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="s-off" d="M13.2 8l4 4M17.2 8l-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+          <button id="switch" class="btn">Switch channel</button>
+        </div>
+        <form id="gate" hidden autocomplete="off">
+          <label for="name">Whose channel do you want to watch?</label>
+          <div class="ask"><input id="name" type="text" maxlength="60" placeholder="Type a name" spellcheck="false" autocapitalize="words" enterkeyhint="go" aria-describedby="gate-note"><button class="btn primary">Watch</button></div>
+          <p id="gate-note" aria-live="polite"></p>
+          <div id="recent"></div>
+        </form>
+        <div id="splash"><p>Tuning in</p></div>
+        <div id="ending" hidden role="dialog" aria-modal="false" aria-labelledby="end-name"></div>
+      </section>
+
+      <section id="deck" aria-label="Controls">
+        <div class="transport">
+          <div class="group" role="group" aria-label="Playback">
+            <button id="prev-ms" class="icon" aria-label="Previous milestone" title="Previous milestone (Shift+N)"><svg viewBox="0 0 20 20"><path d="M4 4h2v12H4zM16 4v12L7 10z"/></svg></button>
+            <button id="play" class="icon main" aria-label="Pause" title="Pause or play (Space)"><svg viewBox="0 0 20 20"><path class="i-pause" d="M5 4h3.5v12H5zM11.5 4H15v12h-3.5z"/><path class="i-play" d="M6 3.5v13L16.5 10z"/></svg></button>
+            <button id="next-day" class="icon" aria-label="Next day" title="Next day (right arrow)"><svg viewBox="0 0 20 20"><path d="M6 4l8 6-8 6z"/></svg></button>
+            <button id="next-ms" class="icon" aria-label="Next milestone" title="Next milestone (N)"><svg viewBox="0 0 20 20"><path d="M14 4h2v12h-2zM4 4v12l9-6z"/></svg></button>
+          </div>
+          <button id="sound" class="icon" aria-pressed="false" aria-label="Sound on" title="Sound on or off (M)"><svg viewBox="0 0 20 20"><path d="M3 7.5h3.2L11 3.5v13l-4.8-4H3z"/><path class="s-on" d="M13 6.2a5 5 0 0 1 0 7.6M15 3.8a8.4 8.4 0 0 1 0 12.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="s-off" d="M13.2 8l4 4M17.2 8l-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+          <div class="group seg" role="radiogroup" aria-label="Speed" id="speed">
+            <button role="radio" data-speed="live" aria-checked="true" title="Real time: a day takes a day (0)">Live</button>
+            <button role="radio" data-speed="1" aria-checked="false" title="Scene by scene (1)">1×</button>
+            <button role="radio" data-speed="10" aria-checked="false" title="Ten times as fast (2)">10×</button>
+            <button role="radio" data-speed="reel" aria-checked="false" title="Milestones only (3)">Reel</button>
+          </div>
+          <form id="talk" autocomplete="off">
+            <label class="sr" for="msg" id="msg-label">Speak to the star</label>
+            <input id="msg" type="text" maxlength="160" spellcheck="false" enterkeyhint="send">
+            <output id="reply" for="msg" aria-live="polite"></output>
+          </form>
+          <div class="group tabs" role="tablist" aria-label="Programme guide" id="tabs"></div>
+        </div>
+        <div id="timeline"></div>
+      </section>
+    </main>
+    <aside id="panel" role="tabpanel" tabindex="-1" hidden></aside>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <noscript>This broadcast needs JavaScript.</noscript>
+  <script type="module" src="./ui/main.js"></script>
 </body>
 </html>

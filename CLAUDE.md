@@ -1,0 +1,85 @@
+# trmn
+
+Static site: "The Truman Show" as a low-poly procedural life simulation. One person's whole life, broadcast by hidden cameras. No backend.
+
+## Run / Build / Check
+
+```sh
+nix run            # serve on :8080 (Caddy)
+nix build          # build to ./result/ (fails if the site exceeds 50 MB, or one file 25 MiB)
+nix run .#stats    # aggregate stats across 1000 lives (-- --workers 4 --n 1000)
+nix run .#schedule # daily schedule CLI (-- --help; --week prints seven days)
+
+node scripts/check-life.mjs       # ~40 population targets, invariants, determinism (N=1000)
+node scripts/check-schedule.mjs   # ~339k days: slots, vocabulary, coverage, casting
+node scripts/season.mjs           # launched seasons must not have changed; --launch starts the latest season now
+node scripts/check-world.mjs      # weather, food, belongings
+node scripts/shot.mjs '/index.html?dev#seed=1&day=9000&slot=20&pause=1' out.png 1440 900   # headless screenshot
+```
+
+`node` is in the dev shell (`nix develop`). The checks take one to four minutes each. Tune the model to meet a check; never loosen the check.
+`TRMN_ROOT=$(readlink -f result) node scripts/shot.mjs …` screenshots the built artifact instead of the working tree.
+
+**Nix gotcha**: the flake only sees git-tracked files. Run `git add -N <file>` for new files before `nix build`, or they are silently left out.
+If a model hash is wrong, `nix build` prints the correct one; update `flake.nix` and re-run.
+
+## Flow
+
+`life.js` (whole life) → `schedule.js` (the day's scenes) → `render/director.js` (set, cast, light, cameras) → `ui/` (broadcast UI).
+`chronicle.js` derives stats, chapters, awards and the epitaph from a life.
+
+**`docs/CONTRACT.md` is the interface between these modules**: state keys, event ids, location ids, poses, cast tokens, archetypes, set shape. Read it before changing any of them, and add new vocabulary there first (`check-schedule.mjs` parses it).
+
+## Channels and Seasons
+
+Viewers type a name and see that name's life, live. Same name = same person for everybody. The full interface is behind `?dev`; the page must not mention seasons while there is only one. Details: `docs/CONTRACT.md`, "Channels and seasons".
+After a season is launched its lives are fixed: changes to `life.js`, `world.js` or the name lists must not alter them. To set a name's sex, edit `friends.js`.
+
+## Key Files
+
+| File | Purpose |
+|---|---|
+| `index.html`, `ui/` | Page shell; `main.js` wires all, `player.js` time, `timeline.js`, `panels.js`, `data.js`, `talk.js` (LLM) |
+| `ui/audio.js` | All sound, made in code: lo-fi music, room sounds by location, voices. Starts only on a click |
+| `ui/voice.js`, `ui/voice-worker.js` | The invented language: runs the tiny-trmn-tts model (`assets/voice/voice.bin`) in plain JS + WASM SIMD |
+| `friends.js`, `names.js`, `names-data.js` | Name → seed, sex, how it is written; `friends.js` is edited by hand |
+| `seasons.js` | Start of each season, everybody's age at that moment |
+| `world.js`, `food.js`, `belongings.js` | Climate and weather; dishes; cars, homes, keepsakes and place names. Run in Node too |
+| `life.js` | Life simulation, PRNG, people, `EVENT_INFO`. Runs in Node too |
+| `chronicle.js` | `buildChronicle(life)`, `statsUpTo(life, day)`. Runs in Node too |
+| `schedule.js` | 96-slot day, scene catalog, `EVENT_STAGING`, weather, seasons. Runs in Node too |
+| `locations.js` | Wall, floor and accent colours per location. Runs in Node too |
+| `render/kit.js`, `render/props.js` | Low-poly primitives, palette, `bake()`; reusable furniture and scenery |
+| `render/sets/*.js` | The 131 sets, one function per location id |
+| `render/characters.js`, `render/faces.js` | Characters, archetypes, poses, pets, faces |
+| `render/director.js` | Stages one schedule entry: marks, casting (`REGULARS`, `STAFF`), cameras |
+| `render/post.js`, `render/sky.js` | Colour grade and grain; sun, stars, rain and snow |
+| `dev/` | Preview pages for sets and characters |
+| `vendor/` | three.js r160 |
+| `flake.nix` | Build, size guard, Caddy server, TinyStories-1M ONNX sub-derivation |
+
+See `ASSETS.md` for how to make sets, props and characters.
+
+## Conventions
+
+- **Determinism is sacred**: never `Math.random()`. Always `makeRng(masterSeed, offset)`.
+- **Real time by default** (`ui/live.js`): the star's clock is the viewer's local clock, and at 06:00 the life moves on 10 days (`DAYS_PER_DAY`). 1×, 10× and Reel are for replays.
+- `masterSeed` = the birth moment in unix seconds, so the real date decides the age. No seed in the address = the main channel: `starNow()` gives the same star to everybody, and the next one is born when it ends.
+- A life that is over, or not yet born, runs as a repeat in Live.
+- PRNG offsets: `0–36500` life, daily; `-1` traits; `-2` family layout; `-3` life plan; `-4` goals and quirks; `-5` age at the start of a season; `50000–199999` schedule (allocation at the top of `schedule.js`); `200000+` location appearance.
+- Address parameters: `#name=Aner`; with `?dev` also `#at=2026-12-30T03:20 (pretend it is this moment) #seed= &day= &slot= &pause=1 &tab=numbers &low=1 &end=1 &loc= &hour= &weather=`.
+- Console handles: `window.__life`, `window.__show` (`goto`, `setScene`, `pause`, `info`).
+- No textures, model files or new dependencies: geometry is code.
+
+## Critical Gotchas
+
+- `buf` holds `DAYS * FIELDS` floats (`FIELDS` = 44). **Never spread it**; use `buf[d * FIELDS + F.X]`.
+- `buf` has alive = 0 on `deathDay` itself. `numChildren` counts living children only.
+- `eventLog` entries are objects (`{ id, personId?, attended?, … }`): use `e.id`.
+- `mat()` returns shared, cached materials. Clone before changing one.
+- Kit shapes are positioned by their **bottom**; `ball()` by its centre.
+- Sitting characters have their origin at the chair, lying ones at the **middle of the body**.
+- `MeshFlatMaterial` does not exist; use `MeshLambertMaterial { flatShading: true }` (`mat()` does).
+- `onnxruntime-web` is a classic script injected by `ui/talk.js` on first use, not an ESM import. It and the tokenizer library come from a CDN. Pass only `input_ids` to `session.run()`.
+- "Unexpected end of input" on an import usually means a 404 (file not tracked or not rebuilt), not a syntax error.
+- The speech model expects energy as RMS (0–0.15). Repack it with `scripts/pack-voice.py`; the WASM kernel's source is `scripts/voice-kernel.c`.

@@ -1,256 +1,228 @@
-import { simulateLife, getDay, DAYS, FIELDS, F } from './life.js';
+// Aggregate statistics over many simulated lives.
+//   node stats.mjs [--n 1000] [--workers 4] [--json]
+// Seeds 0..n-1 are sharded over worker threads; the result does not depend on the worker count.
 
-const N = 1000;
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { pathToFileURL } from 'node:url';
+import { simulateLife, getDay, FIELDS, F, EVENT_INFO, HOBBIES, HOBBY_INFO, HOUSING } from './life.js';
+import { climateOf } from './world.js';
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+const YEAR = 365.25;
 
-function mean(arr) {
-  return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+// ─── Sharding (also used by scripts/check-life.mjs) ───────────────────────────
+
+/**
+ * Run the module at `url` in `workers` threads. Each thread gets workerData.seeds and posts one
+ * array of results in the same order. Resolves to the results ordered by seed.
+ */
+export async function shard(url, n, workers) {
+  const out = new Array(n);
+  await Promise.all(Array.from({ length: Math.min(workers, n) }, (_, w) => new Promise((resolve, reject) => {
+    const seeds = [];
+    for (let i = w; i < n; i += workers) seeds.push(i);
+    const worker = new Worker(new URL(url), { workerData: { shard: url, seeds } });
+    worker.once('message', res => { seeds.forEach((seed, i) => { out[seed] = res[i]; }); resolve(); });
+    worker.once('error', reject);
+    worker.once('exit', code => { if (code) reject(new Error(`worker exited with ${code}`)); });
+  })));
+  return out;
 }
 
-function pct(arr, p) {
-  if (!arr.length) return 0;
-  const s = [...arr].sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.floor(s.length * p / 100))];
-}
-
-function pctTrue(arr) {
-  return ((arr.filter(Boolean).length / arr.length) * 100).toFixed(1) + '%';
-}
-
-function fmt(n) {
-  return typeof n === 'number' ? n.toFixed(1) : n;
-}
-
-function row(label, ...vals) {
-  const padded = label.padEnd(30);
-  return padded + vals.map(v => String(v).padStart(9)).join('');
-}
-
-function header(title) {
-  const line = '─'.repeat(60);
-  return `\n${line}\n  ${title}\n${line}`;
-}
-
-// ─── Per-life analysis ────────────────────────────────────────────────────────
-
-function analyze(traits, buf, eventLog) {
-  // eventLog values are now Array<{id, personId?, attended?}>
-  // Find death day (first day where alive=0 after birth)
-  let deathDay = 0;
-  for (let d = 1; d < DAYS; d++) {
-    if (buf[d * FIELDS + F.ALIVE] === 0) { deathDay = d - 1; break; }
-    deathDay = d;
+export function parseArgs(argv, defaults) {
+  const o = { ...defaults };
+  for (let i = 0; i < argv.length; i++) {
+    const key = argv[i].replace(/^--/, '');
+    if (!argv[i].startsWith('--') || !(key in o)) throw new Error(`unknown argument ${argv[i]}`);
+    if (typeof o[key] === 'boolean') { o[key] = true; continue; }
+    o[key] = Number(argv[++i]);
+    if (!Number.isInteger(o[key]) || o[key] < 1) throw new Error(`--${key} needs a positive integer`);
   }
-
-  const deathAge = (deathDay / 365.25) | 0;
-  const final = getDay(buf, deathDay);
-
-  // Event counts
-  const counts = {};
-  for (const [, evs] of eventLog) {
-    for (const ev of evs) counts[ev.id] = (counts[ev.id] || 0) + 1;
-  }
-
-  // Illness recovery times: days between illness_acute and next illness_recovery
-  const recoveryTimes = [];
-  let illnessDay = null;
-  const sortedDays = [...eventLog.keys()].sort((a, b) => a - b);
-  for (const d of sortedDays) {
-    const evs = eventLog.get(d);
-    if (evs.some(e => e.id === 'illness_acute')) illnessDay = d;
-    if (evs.some(e => e.id === 'illness_recovery') && illnessDay !== null) {
-      recoveryTimes.push(d - illnessDay);
-      illnessDay = null;
-    }
-  }
-
-  // Peak scans over lifetime
-  let peakFriends = 0;
-  let peakJobTier = 0;
-  for (let d = 0; d <= deathDay; d++) {
-    const fc = buf[d * FIELDS + F.FRIENDS];
-    const jt = buf[d * FIELDS + F.JOB_TIER];
-    if (fc > peakFriends) peakFriends = fc;
-    if (jt > peakJobTier) peakJobTier = jt;
-  }
-
-  return { deathAge, deathDay, traits, final, counts, recoveryTimes, peakFriends, peakJobTier };
+  return o;
 }
 
-// ─── Simulate ─────────────────────────────────────────────────────────────────
+// ─── Per-life summary ─────────────────────────────────────────────────────────
 
-process.stderr.write(`Simulating ${N} lives...\n`);
-const results = [];
-for (let i = 0; i < N; i++) {
-  if (i > 0 && i % 100 === 0) process.stderr.write(`  ${i}/${N}\n`);
-  const { traits, buf, eventLog } = simulateLife(i);
-  results.push(analyze(traits, buf, eventLog));
-}
-process.stderr.write(`  ${N}/${N} done.\n\n`);
-
-// ─── Print statistics ─────────────────────────────────────────────────────────
-
-const R = results;
-const c = (id) => R.map(r => r.counts[id] || 0);
-const finals = R.map(r => r.final);
-const traits = R.map(r => r.traits);
-
-console.log(`\n${'='.repeat(60)}`);
-console.log(`  TRMN Life Statistics  (N=${N})`);
-console.log('='.repeat(60));
-
-// ── Demographics ──────────────────────────────────────────────────────────────
-const ages = R.map(r => r.deathAge);
-console.log(header('Demographics'));
-console.log(row('Age at death',    'mean', 'p10', 'p25', 'p50', 'p75', 'p90', 'min', 'max'));
-console.log(row('',
-  fmt(mean(ages)), pct(ages,10), pct(ages,25), pct(ages,50),
-  pct(ages,75), pct(ages,90), Math.min(...ages), Math.max(...ages)
-));
-console.log('');
-console.log(row('Died before 18',   pctTrue(ages.map(a => a < 18))));
-console.log(row('Died before 40',   pctTrue(ages.map(a => a < 40))));
-console.log(row('Survived to 65',   pctTrue(ages.map(a => a >= 65))));
-console.log(row('Survived to 100',  pctTrue(ages.map(a => a >= 100))));
-console.log('');
-
-// Death by decade
-const decadeLabels = ['0-9','10-19','20-29','30-39','40-49','50-59','60-69','70-79','80-89','90-99','100'];
-const decades = decadeLabels.map((_, i) =>
-  i < 10
-    ? R.filter(r => r.deathAge >= i*10 && r.deathAge < (i+1)*10).length
-    : R.filter(r => r.deathAge >= 100).length
-);
-console.log('  Age distribution:');
-decadeLabels.forEach((lbl, i) => {
-  const count = decades[i];
-  const bar = '#'.repeat(Math.round(count / N * 40));
-  console.log(`    ${lbl.padStart(6)}  ${String(count).padStart(4)}  ${bar}`);
-});
-console.log('');
-console.log(row('Female / Male',
-  pctTrue(traits.map(t => t.sex === 0)),
-  pctTrue(traits.map(t => t.sex === 1))
-));
-
-// ── Traits (RNG sanity check) ─────────────────────────────────────────────────
-console.log(header('Birth Traits (means — should all be ~0.50)'));
-console.log(row('Introversion',  fmt(mean(traits.map(t => t.introversion)))));
-console.log(row('Ambition',      fmt(mean(traits.map(t => t.ambition)))));
-console.log(row('Resilience',    fmt(mean(traits.map(t => t.resilience)))));
-console.log(row('Base health',   fmt(mean(traits.map(t => t.baseHealth)))));
-
-// ── Relationships ─────────────────────────────────────────────────────────────
-console.log(header('Relationships'));
-const everInRel    = R.map(r => (r.counts['meet_partner'] || 0) > 0);
-const everMarried  = R.map(r => (r.counts['marry'] || 0) > 0);
-const marriedAtDeath = finals.map(f => f.married);
-const marriageCount  = c('marry');
-const everDivorced   = finals.map(f => f.everDivorced);
-const divorceCount   = finals.map(f => f.divorceCount);
-const widowedAtDeath = finals.map(f => f.widowed);
-const nonMaritalRels = R.map(r => Math.max(0, (r.counts['meet_partner'] || 0) - (r.counts['marry'] || 0)));
-
-console.log(row('Ever in a relationship',      pctTrue(everInRel)));
-console.log(row('Ever married',                pctTrue(everMarried)));
-console.log(row('Married at death',            pctTrue(marriedAtDeath)));
-console.log(row('Mean marriages per life',     fmt(mean(marriageCount))));
-console.log(row('Ever divorced',               pctTrue(everDivorced)));
-console.log(row('Mean divorces per life',      fmt(mean(divorceCount))));
-console.log(row('Widowed at death',            pctTrue(widowedAtDeath)));
-console.log(row('Mean non-marital rels',       fmt(mean(nonMaritalRels))));
-
-// ── Family ────────────────────────────────────────────────────────────────────
-console.log(header('Family'));
-const kidCount = finals.map(f => f.numChildren);
-console.log(row('With any children',   pctTrue(kidCount.map(k => k > 0))));
-console.log(row('Mean children',       fmt(mean(kidCount))));
-const kidBuckets = [0,1,2,3].map(k => pctTrue(kidCount.map(c => c === k)));
-console.log(row('0 / 1 / 2 / 3 / 4+',
-  ...kidBuckets,
-  pctTrue(kidCount.map(c => c >= 4))
-));
-
-// ── Health ────────────────────────────────────────────────────────────────────
-console.log(header('Health'));
-const illnesses   = c('illness_acute');
-const minorInj    = c('injury_minor');
-const seriousInj  = c('injury_serious');
-const chronic     = finals.map(f => f.chronicDisease);
-const disabled    = finals.map(f => f.disabled);
-const sickAtDeath = finals.map(f => f.sick);
-const accidents   = c('serious_accident');
-
-console.log(row('Mean acute illnesses',       fmt(mean(illnesses))));
-console.log(row('Mean minor injuries',        fmt(mean(minorInj))));
-console.log(row('Mean serious injuries',      fmt(mean(seriousInj))));
-console.log(row('With chronic disease',       pctTrue(chronic)));
-console.log(row('Disabled at death',          pctTrue(disabled)));
-console.log(row('Sick at death',              pctTrue(sickAtDeath)));
-console.log(row('Had serious accident',       pctTrue(accidents.map(n => n > 0))));
-
-const allRecovery = R.flatMap(r => r.recoveryTimes);
-if (allRecovery.length) {
-  console.log(row('Illness recovery (days)',
-    'mean', 'p50', 'p90'
-  ));
-  console.log(row('',
-    fmt(mean(allRecovery)), pct(allRecovery, 50), pct(allRecovery, 90)
-  ));
+export function summarize(life) {
+  const { traits, buf, eventLog, people, deathDay, causeOfDeath, jobs, places } = life;
+  const counts = {}, first = {};
+  let kidIllness = 0, adultIllness = 0, illDay = -1;
+  const recovery = [];
+  for (const [d, evs] of eventLog) for (const { id } of evs) {
+    counts[id] = (counts[id] || 0) + 1;
+    first[id] ??= d / YEAR;
+    if (id === 'illness_acute') { illDay = d; if (d < 12 * YEAR) kidIllness++; else if (d >= 25 * YEAR && d < 65 * YEAR) adultIllness++; }
+    if (id === 'illness_recovery' && illDay >= 0) { recovery.push(d - illDay); illDay = -1; }
+  }
+  const sum = { happiness: 0, stress: 0, loneliness: 0, health: 0 };
+  let peakFriends = 0, peakTier = 0, everUnemployed = false, worked = false, retiredAt = null, peakFame = 0, daysMarried = 0;
+  const wealthAt = {}, hobbyDays = new Array(HOBBIES.length).fill(0), skillAt = {};
+  let peakSkill = 0, two = 0, started = -1;
+  const grown = { cooking: 0, familyBond: 0, purpose: 0, wealth: 0, days: 0 };
+  for (let d = 0; d < deathDay; d++) {
+    const o = d * FIELDS;
+    sum.happiness += buf[o + F.HAPPY]; sum.stress += buf[o + F.STRESS]; sum.loneliness += buf[o + F.LONELY]; sum.health += buf[o + F.HEALTH];
+    if (buf[o + F.FRIENDS] > peakFriends) peakFriends = buf[o + F.FRIENDS];
+    if (buf[o + F.JOB_TIER] > peakTier) peakTier = buf[o + F.JOB_TIER];
+    if (buf[o + F.FAME] > peakFame) peakFame = buf[o + F.FAME];
+    if (buf[o + F.MARRIED]) daysMarried++;
+    if (buf[o + F.EMPLOYED]) worked = true;
+    else if (worked && !buf[o + F.RETIRED] && !buf[o + F.IN_COLLEGE]) everUnemployed = true;
+    if (buf[o + F.RETIRED] && retiredAt === null) retiredAt = d / YEAR;
+    const h = buf[o + F.HOBBY], skill = buf[o + F.HOBBY_SKILL];
+    hobbyDays[h]++;
+    if (buf[o + F.HOBBY2]) two++;
+    if (skill > peakSkill) peakSkill = skill;
+    if (!h || d && buf[o - FIELDS + F.HOBBY] !== h) started = h ? d : -1;      // skill after 1, 5 and 15 unbroken years
+    if (started >= 0) for (const n of [1, 5, 15]) if (d - started === Math.round(n * YEAR)) (skillAt[n] ||= []).push(skill);
+    if (d >= 25 * YEAR) { grown.days++; grown.cooking += buf[o + F.COOKING]; grown.familyBond += buf[o + F.BOND]; grown.purpose += buf[o + F.PURPOSE]; grown.wealth += buf[o + F.WEALTH]; }
+    if (d % 3652 === 0 && d) wealthAt[Math.round(d / 365.2)] = buf[o + F.WEALTH];
+  }
+  const days = Math.max(1, deathDay);
+  const adultYears = Math.max(0, Math.min(65, deathDay / YEAR) - 25);
+  return {
+    age: deathDay / YEAR, cause: causeOfDeath, reachedCap: deathDay === 36500, traits, counts, first,
+    final: getDay(buf, deathDay), born: [...people.keys()].filter(id => id.startsWith('child_')).length,
+    mean: Object.fromEntries(Object.entries(sum).map(([k, v]) => [k, v / days])),
+    peakFriends, peakTier, peakFame, everUnemployed, worked, retiredAt, daysMarried, wealthAt,
+    kidIllness: deathDay >= 12 * YEAR ? kidIllness / 12 : null, adultIllness: adultYears > 10 ? adultIllness / adultYears : null,
+    hobbyDays, skillAt, peakSkill, twoHobbies: two / days, climate: climateOf(life.masterSeed).id, countries: life.countries.length,
+    grown: grown.days ? Object.fromEntries(Object.entries(grown).map(([k, v]) => [k, v / grown.days])) : null,
+    goals: life.goals.map(g => ({ id: g.id, end: g.doneDay !== null ? 'done' : g.droppedDay !== null ? 'dropped' : 'open' })), quirks: life.quirks.map(q => q.id),
+    events: Object.values(counts).reduce((a, b) => a + b, 0), big: Object.entries(counts).reduce((a, [id, n]) => a + (Math.abs(EVENT_INFO[id].tone) === 2 ? n : 0), 0),
+    recovery, jobs: jobs.filter(j => !j.promoted).length, places: places.length,
+    collegeGrad: [...eventLog.values()].some(evs => evs.some(e => e.id === 'graduation_party' && e.level === 'college')),
+  };
 }
 
-// ── Career ────────────────────────────────────────────────────────────────────
-console.log(header('Career'));
-const everEmployed   = R.map(r => (r.counts['first_job'] || 0) > 0 || (r.counts['new_job'] || 0) > 0);
-const college        = R.map(r => (r.counts['college_enrollment'] || 0) > 0);
-const retiredAtDeath = finals.map(f => f.retired);
-const unemployedAtDeath = finals.map(f => !f.employed && !f.retired);
-const peakTier       = R.map(r => r.peakJobTier);
-const jobLosses      = c('job_loss');
-const incomeAtDeath  = finals.map(f => f.incomeLevel);
+export const mean = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+export const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) ** 2))); };
+export const share = a => (a.length ? 100 * a.filter(Boolean).length / a.length : 0);
+export const quantile = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : 0; };
+export const corr = (a, b) => {
+  const ma = mean(a), mb = mean(b);
+  return mean(a.map((x, i) => (x - ma) * (b[i] - mb))) / (sd(a) * sd(b) || 1);
+};
+const tally = a => { const m = {}; for (const x of a) m[x] = (m[x] || 0) + 1; return m; };
 
-console.log(row('Ever employed',           pctTrue(everEmployed)));
-console.log(row('College educated',        pctTrue(college)));
-console.log(row('Retired at death',        pctTrue(retiredAtDeath)));
-console.log(row('Unemployed at death',     pctTrue(unemployedAtDeath)));
-console.log(row('Mean peak job tier',      fmt(mean(peakTier))));
-console.log(row('Mean job losses',         fmt(mean(jobLosses))));
-console.log(row('Mean income at death',    fmt(mean(incomeAtDeath))));
+function hobbyShare(R) {
+  const sum = HOBBIES.map((_, i) => R.reduce((a, r) => a + r.hobbyDays[i], 0)), all = sum.reduce((a, b) => a + b, 0) - sum[0];
+  return Object.fromEntries(HOBBIES.map((h, i) => [h + ' %', 100 * sum[i] / all]).slice(1));
+}
 
-// Job tier distribution at death
-const tierAtDeath = finals.map(f => f.jobTier);
-const tierLabels  = ['0 (none)','1 (entry)','2 (mid)','3 (senior)','4 (exec)'];
-console.log('  Job tier at death:');
-tierLabels.forEach((lbl, i) =>
-  console.log(`    ${lbl.padEnd(14)} ${pctTrue(tierAtDeath.map(t => t === i))}`)
-);
+/** Everything below is computed from the per-life summaries, in seed order. */
+export function aggregate(R) {
+  const n = R.length;
+  const final = k => R.map(r => r.final[k]);
+  const c = id => R.map(r => r.counts[id] || 0);
+  const ever = id => share(c(id));
+  const firsts = id => R.map(r => r.first[id]).filter(x => x !== undefined);
+  const ages = R.map(r => r.age);
+  const trait = k => R.map(r => r.traits[k]);
+  const adults = R.filter(r => r.age >= 65), grown = R.filter(r => r.grown);
+  const num = (a, p = false) => (p ? { p10: quantile(a, 0.1), p50: quantile(a, 0.5), p90: quantile(a, 0.9) } : mean(a));
+  return {
+    n,
+    lifespan: {
+      'mean age at death': mean(ages), ...num(ages, true),
+      'died before 18 %': share(ages.map(a => a < 18)), 'died before 40 %': share(ages.map(a => a < 40)),
+      'reached 65 %': share(ages.map(a => a >= 65)), 'reached 90 %': share(ages.map(a => a >= 90)), 'reached 100 (cap) %': share(R.map(r => r.reachedCap)),
+      'female %': share(trait('sex').map(x => x === 0)),
+    },
+    causes: Object.fromEntries(Object.entries(tally(R.map(r => r.cause))).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k + ' %', 100 * v / n])),
+    traits: Object.fromEntries(['introversion', 'ambition', 'resilience', 'baseHealth', 'openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism'].map(k => [k, mean(trait(k))])),
+    love: {
+      'ever in a relationship %': share(R.map(r => r.counts.meet_partner || r.counts.workplace_romance)), 'ever married %': ever('marry'),
+      'first marriage, median age': quantile(firsts('marry'), 0.5), 'marriages per life': mean(c('marry')), 'years married': mean(R.map(r => r.daysMarried / YEAR)),
+      'ever divorced %': ever('divorce'), 'widowed at death %': share(final('widowed')), 'married at death %': share(final('married')),
+    },
+    family: {
+      'childless %': share(R.map(r => r.born === 0)), 'children, mean': mean(R.map(r => r.born)), 'first child, median age': quantile(firsts('first_child'), 0.5),
+      ...Object.fromEntries([0, 1, 2, 3, 4, 5].map(k => [`${k} children %`, share(R.map(r => r.born === k))])),
+      'grandchildren, mean': mean(c('grandchild_born')), 'pets, mean': mean(c('adopt_pet')),
+    },
+    education: {
+      'college enrolled %': ever('college_enrollment'), 'college graduated %': share(R.map(r => r.collegeGrad)), 'dropped out %': ever('college_dropout'),
+      'scholarship %': ever('scholarship'), 'knowledge at death': mean(final('knowledge')),
+    },
+    career: {
+      'ever employed %': share(R.map(r => r.worked)), ...Object.fromEntries(['none', 'entry', 'mid', 'senior', 'exec'].map((k, i) => [`peak tier ${k} %`, share(R.map(r => r.peakTier === i))])),
+      'jobs held': mean(R.map(r => r.jobs)), 'job losses': mean(c('job_loss')), 'ever unemployed after first job %': share(R.map(r => r.everUnemployed)),
+      'retirement, median age': quantile(R.map(r => r.retiredAt).filter(x => x !== null), 0.5), 'started a business %': ever('start_business'), 'burnout %': ever('burnout'),
+    },
+    health: {
+      'acute illnesses per year, under 12': mean(R.map(r => r.kidIllness).filter(x => x !== null)), 'acute illnesses per year, 25-65': mean(R.map(r => r.adultIllness).filter(x => x !== null)),
+      'days to recover': mean(R.flatMap(r => r.recovery)), 'disabled at death %': share(final('disabled')), 'chronic disease by death %': share(final('chronicDisease')),
+      'cancer diagnosis %': ever('cancer_diagnosis'), 'heart attack %': ever('heart_attack'), 'stroke %': ever('stroke'), 'dementia %': ever('dementia_onset'),
+      'ever depressed %': ever('depression_episode'), 'ever addicted %': ever('addiction_onset'), 'care home %': ever('move_care_home'),
+    },
+    social: {
+      'friends at peak': mean(R.map(r => r.peakFriends)), 'friends at death': mean(final('friendCount')), 'friends made': mean(c('gain_friend')), 'moves of city': mean(c('move_city')),
+      'countries visited': mean(final('countriesVisited')),
+    },
+    money: {
+      'wealth at 30': mean(R.map(r => r.wealthAt[30]).filter(x => x !== undefined)), 'wealth at 50': mean(R.map(r => r.wealthAt[50]).filter(x => x !== undefined)), 'wealth at 70': mean(R.map(r => r.wealthAt[70]).filter(x => x !== undefined)),
+      'ever owned a home %': ever('buy_home'), 'bankruptcy %': ever('bankruptcy'), 'windfall %': ever('financial_windfall'), 'lottery win %': ever('lottery_win'),
+      'burglary %': ever('burglary'), 'house fire %': ever('house_fire'),
+    },
+    wellbeing: {
+      'happiness, mean over life': mean(R.map(r => r.mean.happiness)), 'happiness, sd over lives': sd(R.map(r => r.mean.happiness)),
+      'stress': mean(R.map(r => r.mean.stress)), 'loneliness': mean(R.map(r => r.mean.loneliness)), 'health': mean(R.map(r => r.mean.health)),
+      'peak fame': mean(R.map(r => r.peakFame)),
+    },
+    depth: {
+      'events per life': mean(R.map(r => r.events)), 'big moments (tone 2) %': 100 * mean(R.map(r => r.big / r.events)),
+      'goals per life': mean(R.filter(r => r.age > 30).map(r => r.goals.length)), 'goals reached %': share(R.flatMap(r => r.goals).map(g => g.end === 'done')), 'goals dropped %': share(R.flatMap(r => r.goals).map(g => g.end === 'dropped')),
+      'days with a hobby %': 100 * mean(R.map(r => 1 - r.hobbyDays[0] / Math.max(1, r.age * YEAR))), 'days with two hobbies %': 100 * mean(R.map(r => r.twoHobbies)),
+      'skill after 1 year': mean(R.flatMap(r => r.skillAt[1] || [])), 'skill after 5 years': mean(R.flatMap(r => r.skillAt[5] || [])), 'skill after 15 years': mean(R.flatMap(r => r.skillAt[15] || [])),
+      'peak skill, median': quantile(R.map(r => r.peakSkill), 0.5), 'peak skill over 80 %': share(R.map(r => r.peakSkill >= 80)),
+      'cooking, adult mean': mean(grown.map(r => r.grown.cooking)), 'family bond, adult mean': mean(grown.map(r => r.grown.familyBond)), 'purpose, adult mean': mean(grown.map(r => r.grown.purpose)),
+    },
+    correlations: {
+      'conscientiousness ~ wealth': corr(grown.map(r => r.traits.conscientiousness), grown.map(r => r.grown.wealth)), 'openness ~ countries': corr(adults.map(r => r.traits.openness), adults.map(r => r.countries)),
+      'openness ~ hobbies tried': corr(adults.map(r => r.traits.openness), adults.map(r => r.counts.new_hobby || 0)), 'neuroticism ~ happiness': corr(trait('neuroticism'), R.map(r => r.mean.happiness)),
+      'agreeableness ~ volunteering': corr(adults.map(r => r.traits.agreeableness), adults.map(r => r.counts.volunteer_work || 0)), 'agreeableness ~ family bond': corr(grown.map(r => r.traits.agreeableness), grown.map(r => r.grown.familyBond)),
+      'conscientiousness ~ detention': corr(adults.map(r => r.traits.conscientiousness), adults.map(r => r.counts.detention || 0)), 'purpose ~ happiness': corr(grown.map(r => r.grown.purpose), grown.map(r => r.mean.happiness)),
+      'ambition ~ peak tier': corr(adults.map(r => r.traits.ambition), adults.map(r => r.peakTier)),
+      'introversion ~ friends at peak': corr(trait('introversion'), R.map(r => r.peakFriends)),
+      'resilience ~ happiness': corr(trait('resilience'), R.map(r => r.mean.happiness)),
+      'base health ~ lifespan': corr(trait('baseHealth'), ages),
+    },
+    'housing at death': Object.fromEntries(HOUSING.map((h, i) => [h + ' %', share(final('housing').map(x => x === i))])),
+    'share of hobby days': hobbyShare(R),
+    'share by family': Object.fromEntries(['art', 'craft', 'sport', 'mind', 'nature', 'stage'].map(f => [f + ' %', Object.entries(hobbyShare(R)).reduce((a, [k, v]) => a + (HOBBY_INFO[HOBBIES.indexOf(k.slice(0, -2))].family === f ? v : 0), 0)])),
+    'hobby at death': Object.fromEntries(HOBBIES.map((h, i) => [(h || 'none') + ' %', share(final('hobby').map(x => x === i))])),
+    events: Object.fromEntries(Object.keys(EVENT_INFO).map(id => [id, { 'lives %': ever(id), 'per life': mean(c(id)), 'median first age': firsts(id).length ? quantile(firsts(id), 0.5) : null }])),
+    ageHistogram: Array.from({ length: 10 }, (_, i) => R.filter(r => Math.min(9, Math.floor(r.age / 10)) === i).length),
+  };
+}
 
-// ── Social & Financial ────────────────────────────────────────────────────────
-console.log(header('Social'));
-const friendsAtDeath  = finals.map(f => f.friendCount);
-const peakFriends     = R.map(r => r.peakFriends);
-const friendsGained   = c('gain_friend');
-const friendsLost     = c('lose_friend');
-const moves           = c('move_city');
+export async function collect(n, workers) { return shard(import.meta.url, n, workers); }
 
-console.log(row('Mean friends at death',    fmt(mean(friendsAtDeath))));
-console.log(row('Mean peak friends',        fmt(mean(peakFriends))));
-console.log(row('Mean friends gained',      fmt(mean(friendsGained))));
-console.log(row('Mean friends lost',        fmt(mean(friendsLost))));
-console.log(row('Mean city moves',          fmt(mean(moves))));
+// ─── Output ───────────────────────────────────────────────────────────────────
 
-console.log(header('Financial'));
-const wealthAtDeath  = finals.map(f => f.wealthLevel);
-const debtAtDeath    = finals.map(f => f.debtLevel);
-const everBankrupt   = R.map(r => (r.counts['bankruptcy'] || 0) > 0);
-const everWindfall   = R.map(r => (r.counts['financial_windfall'] || 0) > 0);
-const houseFires     = R.map(r => (r.counts['house_fire'] || 0) > 0);
+function print(A) {
+  const f = v => (v === null ? '-' : v.toFixed(Math.abs(v) < 1 ? 3 : 1)).padStart(9);
+  console.log(`\nTRMN life statistics (N=${A.n})`);
+  for (const [title, group] of Object.entries(A)) {
+    if (title === 'n' || title === 'events' || title === 'ageHistogram') continue;
+    console.log(`\n── ${title} ${'─'.repeat(Math.max(2, 50 - title.length))}`);
+    for (const [k, v] of Object.entries(group)) console.log(`  ${k.padEnd(40)}${f(v)}`);
+  }
+  console.log('\n── age at death ' + '─'.repeat(38));
+  A.ageHistogram.forEach((c, i) => console.log(`  ${(i * 10 + (i === 9 ? '+' : `-${i * 10 + 9}`)).padEnd(7)}${String(c).padStart(5)}  ${'#'.repeat(Math.round(c / A.n * 60))}`));
+  console.log(`\n── events ${'─'.repeat(44)}\n  ${''.padEnd(26)}${'lives %'.padStart(9)}${'per life'.padStart(9)}${'med. age'.padStart(9)}`);
+  for (const [id, e] of Object.entries(A.events)) console.log(`  ${id.padEnd(26)}${f(e['lives %'])}${f(e['per life'])}${f(e['median first age'])}`);
+}
 
-console.log(row('Mean wealth at death',     fmt(mean(wealthAtDeath))));
-console.log(row('Mean debt at death',       fmt(mean(debtAtDeath))));
-console.log(row('Ever bankrupt',            pctTrue(everBankrupt)));
-console.log(row('Ever had windfall',        pctTrue(everWindfall)));
-console.log(row('Ever had house fire',      pctTrue(houseFires)));
+if (!isMainThread && workerData?.shard === import.meta.url) work();
+else if (isMainThread && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
 
-console.log('\n' + '='.repeat(60) + '\n');
+function work() { parentPort.postMessage(workerData.seeds.map(seed => summarize(simulateLife(seed)))); }
+
+async function main() {
+  const o = parseArgs(process.argv.slice(2), { n: 1000, workers: 4, json: false });
+  const t = performance.now();
+  const A = aggregate(await collect(o.n, o.workers));
+  if (o.json) console.log(JSON.stringify(A, null, 1)); else print(A);
+  process.stderr.write(`${o.n} lives in ${((performance.now() - t) / 1000).toFixed(1)} s with ${o.workers} workers\n`);
+}

@@ -1,3 +1,5 @@
 .agent-shell
 result
 wget-log
+.direnv/
+*.blend1

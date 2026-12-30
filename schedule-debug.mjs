@@ -1,214 +1,140 @@
 // schedule-debug.mjs — Debug tool for daily schedule generation.
-// Usage: node schedule-debug.mjs [options]
-//
-// Options:
-//   --seed <n>         masterSeed (default: random from wall clock)
-//   --day  <n>         simulation day 0–36500 (default: random)
-//   --age  <n>         age in years, converted to day (overridden by --day)
-//   --health <n>       override health 0–100
-//   --sick             force sick=true
-//   --no-sick          force sick=false
-//   --employed         force employed=true
-//   --no-employed      force employed=false
-//   --retired          force retired=true
-//   --married          force married=true
-//   --children <n>     override numChildren
-//   --friends  <n>     override friendCount
-//   --job-tier <n>     override jobTier 0–4
-//   --loneliness <n>   override loneliness 0–100
-//   --event <id>       inject a life event (repeatable, e.g. --event marry)
-//   --help             show this message
+// Usage: node schedule-debug.mjs [options]   (--help lists them)
 
-import { simulateLife, getDay, DAYS } from './life.js';
-import { generateDaySchedule, slotToTime, SLOTS, SCENES } from './schedule.js';
+import { simulateLife, getDay, DAYS, HOBBIES } from './life.js';
+import { climateOf, weatherAt } from './world.js';
+import { generateDaySchedule, slotToTime, calendarFor, weatherFor, SLOTS, SCENES } from './schedule.js';
 
-// ─── Arg parsing ──────────────────────────────────────────────────────────────
+const HELP = `
+Usage: node schedule-debug.mjs [options]
+
+  --seed <n>         masterSeed (default: wall-clock seconds)
+  --day  <n>         simulation day 0–36500
+  --age  <n>         age in years (converted to day; --day takes precedence)
+  --week             print seven days, starting at the chosen day
+  --health <n>       override health 0–100
+  --sick             force sick=true
+  --no-sick          force sick=false
+  --employed         force employed=true
+  --no-employed      force employed=false
+  --retired          force retired=true
+  --married          force married=true
+  --children <n>     override numChildren
+  --friends <n>      override friendCount
+  --job-tier <n>     override jobTier 0–4
+  --job <n>          override jobCategory 1 service, 2 professional, 3 trade, 4 creative
+  --housing <n>      override housing 0–5
+  --pet <n>          override pet 0–3
+  --hobby <n>        override hobby 0–36
+  --hobby2 <n>       override the second hobby 0–36
+  --skill <n>        override hobbySkill 0–100
+  --loneliness <n>   override loneliness 0–100
+  --event <id>       inject event id (repeatable)
+  --help             show this message
+`;
+
+const NUMBERS = { '--health': 'health', '--children': 'numChildren', '--friends': 'friendCount', '--job-tier': 'jobTier',
+  '--job': 'jobCategory', '--housing': 'housing', '--pet': 'pet', '--hobby': 'hobby', '--hobby2': 'hobby2', '--skill': 'hobbySkill', '--loneliness': 'loneliness' };
+const FLAGS = { '--sick': { sick: true }, '--no-sick': { sick: false }, '--employed': { employed: true },
+  '--no-employed': { employed: false }, '--retired': { retired: true, employed: false }, '--married': { married: true, inRelationship: true } };
 
 function parseArgs(argv) {
-  if (argv.includes('--help')) {
-    process.stdout.write([
-      '',
-      'Usage: node schedule-debug.mjs [options]',
-      '',
-      '  --seed <n>         masterSeed (default: wall-clock seconds)',
-      '  --day  <n>         simulation day 0–36500',
-      '  --age  <n>         age in years (converted to day; --day takes precedence)',
-      '  --health <n>       override health 0–100',
-      '  --sick             force sick=true',
-      '  --no-sick          force sick=false',
-      '  --employed         force employed=true',
-      '  --no-employed      force employed=false',
-      '  --retired          force retired=true',
-      '  --married          force married=true',
-      '  --children <n>     override numChildren',
-      '  --friends <n>      override friendCount',
-      '  --job-tier <n>     override jobTier 0–4',
-      '  --loneliness <n>   override loneliness 0–100',
-      '  --event <id>       inject event id (repeatable)',
-      '  --help             show this message',
-      '',
-    ].join('\n'));
-    process.exit(0);
-  }
-
-  const overrides = {};
-  const events    = [];
-
+  const opts = { overrides: {}, events: [], week: false };
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i], next = argv[i + 1];
-    switch (a) {
-      case '--seed':        overrides.seed        = Number(next); i++; break;
-      case '--day':         overrides.day         = Number(next); i++; break;
-      case '--age':         overrides.age         = Number(next); i++; break;
-      case '--health':      overrides.health      = Number(next); i++; break;
-      case '--sick':        overrides.sick        = true;  break;
-      case '--no-sick':     overrides.sick        = false; break;
-      case '--employed':    overrides.employed    = true;  break;
-      case '--no-employed': overrides.employed    = false; break;
-      case '--retired':     overrides.retired     = true;  break;
-      case '--married':     overrides.married     = true;  break;
-      case '--children':    overrides.numChildren = Number(next); i++; break;
-      case '--friends':     overrides.friendCount = Number(next); i++; break;
-      case '--job-tier':    overrides.jobTier     = Number(next); i++; break;
-      case '--loneliness':  overrides.loneliness  = Number(next); i++; break;
-      case '--event':       events.push({ id: next }); i++; break;
-    }
+    const a = argv[i];
+    const value = () => {
+      const v = argv[++i];
+      if (v === undefined) fail(`${a} needs a value`);
+      return v;
+    };
+    const number = () => { const v = value(), n = Number(v); if (!Number.isFinite(n)) fail(`${a} needs a number, got ${v}`); return n; };
+    if (a === '--help')         { process.stdout.write(HELP + '\n'); process.exit(0); }
+    else if (a === '--seed')    opts.seed = number() >>> 0;
+    else if (a === '--day')     opts.day = number() | 0;
+    else if (a === '--age')     opts.age = number();
+    else if (a === '--week')    opts.week = true;
+    else if (a === '--event')   opts.events.push(value());
+    else if (NUMBERS[a])        opts.overrides[NUMBERS[a]] = number();
+    else if (FLAGS[a])          Object.assign(opts.overrides, FLAGS[a]);
+    else fail(`Unknown option ${a} (try --help)`);
   }
+  return opts;
+}
+function fail(message) { console.error(message); process.exit(1); }
 
-  return { overrides, events };
+const SEASONS  = ['winter', 'spring', 'summer', 'autumn'];
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const line = '─'.repeat(62), double = '═'.repeat(62);
+const yn  = v => (v ? 'yes' : 'no');
+const num = v => (typeof v === 'number' ? v.toFixed(1) : '?');
+const section = title => console.log(`\n${line}\n  ${title}\n${line}`);
+
+const opts = parseArgs(process.argv.slice(2));
+const seed = opts.seed ?? (Date.now() / 1000) >>> 0;
+const life = simulateLife(seed);
+const day  = Math.max(0, Math.min(DAYS - 1,
+  opts.day ?? (opts.age !== undefined ? Math.ceil(opts.age * 365.25) : seed % (life.deathDay ?? 25000))));
+
+function dayOf(d, inject) {
+  const state  = { ...getDay(life.buf, d), ...opts.overrides };
+  const events = [...(life.eventLog.get(d) ?? []), ...inject.map(id => ({ id, attended: true }))];
+  return { state, events, cal: calendarFor(seed, d), weather: weatherFor(seed, d),
+           schedule: generateDaySchedule(state, life.traits, events, d, seed, life.people, life) };
 }
 
-// ─── Formatting helpers ───────────────────────────────────────────────────────
-
-const LINE = '─'.repeat(62);
-const DLINE = '═'.repeat(62);
-
-function header(title) {
-  return `\n${DLINE}\n  ${title}\n${DLINE}`;
+function describeDay({ cal, weather }) {
+  return [WEEKDAYS[cal.weekday], SEASONS[cal.season], weather, cal.holiday, cal.birthday && 'birthday'].filter(Boolean).join(', ');
 }
 
-function section(title) {
-  return `\n${LINE}\n  ${title}\n${LINE}`;
+function printSchedule(schedule, d) {
+  const total = schedule.reduce((n, e) => n + e.duration, 0);
+  section(`Schedule  (${total}/${SLOTS} slots)`);
+  const hours = [8, 11, 14, 17, 20, 23].map(h => { const w = weatherAt(seed, d, h); return `${h}h ${w.storm ? 'storm' : w.kind} ${Math.round(w.temp)}°`; });
+  console.log(`  ${hours.join('  ')}\n`);
+  console.log(`  ${'Time'.padEnd(7)}${'Dur'.padEnd(5)}${'Scene'.padEnd(26)}${'Location'.padEnd(22)}${'Pose'.padEnd(10)}Cast`);
+  for (const e of schedule)
+    console.log(`  ${slotToTime(e.slot).padEnd(7)}${String(e.duration).padEnd(5)}${e.sceneId.padEnd(26)}${e.location.padEnd(22)}${e.pose.padEnd(10)}${e.absent ? '(off camera) ' : ''}${e.cast.join(' ')}`);
 }
 
-function pad(label, value) {
-  return `  ${label.padEnd(18)}${value}`;
-}
+const today = dayOf(day, opts.events);
+const { state: st, events } = today;
 
-function fmt(n) {
-  return typeof n === 'number' ? n.toFixed(1) : String(n);
-}
+console.log(`\n${double}\n  TRMN Schedule Debug  (${Object.keys(SCENES).length} scenes)\n${double}\n`);
+console.log(`  Seed:             ${seed}`);
+console.log(`  Day:              ${day}  (age ${Math.floor(day / 365.25)})`);
+console.log(`  Calendar:         ${describeDay(today)}`);
+const job = life.jobs?.findLast(j => j.from <= day && (j.to == null || day < j.to));
+console.log(`  Climate:          ${climateOf(seed).name}`);
+console.log(`  Job:              ${job ? `${job.fullTitle ?? job.title} (${job.work ?? '?'})` : 'none'}`);
+console.log(`  Quirks:           ${(life.quirks ?? []).map(q => q.name).join(', ') || 'none'}`);
+if (opts.events.length) console.log(`  Injected events:  ${opts.events.join(', ')}`);
+if (!st.alive) console.log('  Not alive on this day');
 
-function flag(label, v) {
-  return `${label}=${v ? 'yes' : 'no'}`;
-}
+section('Character State');
+console.log(`  alive=${yn(st.alive)}  health=${num(st.health)}  sick=${yn(st.sick)}  disabled=${yn(st.disabled)}  chronic=${yn(st.chronicDisease)}`);
+console.log(`  employed=${yn(st.employed)}  job=${st.jobCategory ?? '?'}  jobTier=${st.jobTier}  income=${num(st.incomeLevel)}  retired=${yn(st.retired)}`);
+console.log(`  married=${yn(st.married)}  inRel=${yn(st.inRelationship)}  divorced=${yn(st.everDivorced)}  widowed=${yn(st.widowed)}`);
+console.log(`  children=${st.numChildren}  grandchildren=${st.grandchildren ?? '?'}  friends=${st.friendCount}  loneliness=${num(st.loneliness)}`);
+console.log(`  wealth=${num(st.wealthLevel)}  debt=${num(st.debtLevel)}  housing=${st.housing ?? '?'}  pet=${st.pet ?? '?'}  hobby=${HOBBIES[st.hobby] || 'none'} (skill ${num(st.hobbySkill)})  hobby2=${HOBBIES[st.hobby2] || 'none'}`);
+console.log(`  happiness=${num(st.happiness)}  stress=${num(st.stress)}  addiction=${yn(st.addiction)}  eduStage=${st.eduStage}  inCollege=${yn(st.inCollege)}`);
 
-// ─── Main ────────────────────────────────────────────────────────────────────
+section('Traits');
+const tr = life.traits;
+console.log(`  sex=${tr.sex ? 'male' : 'female'}  introversion=${num(tr.introversion)}  ambition=${num(tr.ambition)}`);
+console.log(`  resilience=${num(tr.resilience)}  baseHealth=${num(tr.baseHealth)}`);
 
-const { overrides, events: injectedEvents } = parseArgs(process.argv.slice(2));
+section('Events Today');
+if (!events.length) console.log('  (none)');
+events.forEach((e, i) => console.log(`  ${e.id}${e.personId ? `  ${e.personId}` : ''}${i >= events.length - opts.events.length ? '  (injected)' : ''}`));
 
-const masterSeed = (overrides.seed !== undefined)
-  ? overrides.seed
-  : (Date.now() / 1000) | 0;
+printSchedule(today.schedule, day);
 
-// Run the full simulation to get real per-character state.
-const { traits, buf, eventLog } = simulateLife(masterSeed);
-
-// Determine current day.
-let currentDay;
-if (overrides.day !== undefined) {
-  currentDay = Math.max(0, Math.min(DAYS - 1, overrides.day));
-} else if (overrides.age !== undefined) {
-  currentDay = Math.max(0, Math.min(DAYS - 1, Math.round(overrides.age * 365.25)));
-} else {
-  // Random day drawn from this character's living days.
-  let lastAlive = 0;
-  for (let d = 1; d < DAYS; d++) {
-    if (buf[d * 22] === 0) { lastAlive = d - 1; break; }
-    lastAlive = d;
-  }
-  currentDay = Math.floor(Math.random() * (lastAlive + 1));
-}
-
-const age      = Math.floor(currentDay / 365.25) | 0;
-const today    = { ...getDay(buf, currentDay) };  // mutable copy for overrides
-
-// Apply CLI overrides to the state snapshot.
-const overrideKeys = ['health','sick','employed','retired','married','numChildren','friendCount','jobTier','loneliness'];
-for (const k of overrideKeys) {
-  if (overrides[k] !== undefined) today[k] = overrides[k];
-}
-
-// Merge injected events with actual events for this day.
-const realEvents    = eventLog.get(currentDay) || [];
-const effectiveEvents = [...realEvents, ...injectedEvents];
-
-// ─── Print header ────────────────────────────────────────────────────────────
-
-console.log(header('TRMN Schedule Debug'));
-console.log('');
-console.log(pad('Seed:',       masterSeed));
-console.log(pad('Day:',        `${currentDay}  (age ${age})`));
-if (Object.keys(overrides).length > 0) {
-  const applied = overrideKeys
-    .filter(k => overrides[k] !== undefined)
-    .map(k => `${k}=${overrides[k]}`);
-  if (applied.length > 0) console.log(pad('Overrides:', applied.join('  ')));
-}
-if (injectedEvents.length > 0) {
-  console.log(pad('Injected events:', injectedEvents.map(e => e.id).join(', ')));
-}
-
-// ─── Print character state ────────────────────────────────────────────────────
-
-console.log(section('Character State'));
-console.log(`  ${flag('alive', today.alive)}  health=${fmt(today.health)}  ${flag('sick', today.sick)}  ${flag('disabled', today.disabled)}  ${flag('chronic', today.chronicDisease)}`);
-console.log(`  ${flag('employed', today.employed)}  jobTier=${today.jobTier}  income=${fmt(today.incomeLevel)}  ${flag('retired', today.retired)}`);
-console.log(`  ${flag('married', today.married)}  ${flag('inRel', today.inRelationship)}  ${flag('divorced', today.everDivorced)}  ${flag('widowed', today.widowed)}`);
-console.log(`  children=${today.numChildren}  friends=${today.friendCount}  loneliness=${fmt(today.loneliness)}`);
-console.log(`  wealth=${fmt(today.wealthLevel)}  debt=${fmt(today.debtLevel)}`);
-console.log(`  eduStage=${today.eduStage}  ${flag('inCollege', today.inCollege)}`);
-
-// ─── Print traits ─────────────────────────────────────────────────────────────
-
-console.log(section('Traits'));
-const sexLabel = traits.sex === 0 ? 'female' : 'male';
-console.log(`  sex=${sexLabel}  introversion=${fmt(traits.introversion)}  ambition=${fmt(traits.ambition)}`);
-console.log(`  resilience=${fmt(traits.resilience)}  baseHealth=${fmt(traits.baseHealth)}`);
-
-// ─── Print today's events ─────────────────────────────────────────────────────
-
-console.log(section('Events Today'));
-if (effectiveEvents.length === 0) {
-  console.log('  (none)');
-} else {
-  for (const e of effectiveEvents) {
-    const extras = [];
-    if (e.personId)  extras.push(`person=${e.personId}`);
-    if (e.attended !== undefined) extras.push(`attended=${e.attended}`);
-    if (injectedEvents.includes(e)) extras.push('(injected)');
-    console.log(`  ${e.id}${extras.length ? '  ' + extras.join('  ') : ''}`);
+if (opts.week) {
+  for (let d = day + 1; d < Math.min(day + 7, DAYS); d++) {
+    const next = dayOf(d, []);
+    console.log(`\n${double}\n  Day ${d}: ${describeDay(next)}${next.events.length ? `  [${next.events.map(e => e.id).join(', ')}]` : ''}`);
+    if (!next.state.alive) { console.log('  Not alive on this day'); break; }
+    printSchedule(next.schedule, d);
   }
 }
-
-// ─── Generate and print schedule ──────────────────────────────────────────────
-
-const schedule = generateDaySchedule(today, traits, effectiveEvents, currentDay, masterSeed);
-
-const totalSlots = schedule.reduce((acc, e) => acc + e.duration, 0);
-const SLOT_LABEL_W = 30;
-const LOC_W        = 26;
-
-console.log(section(`Schedule  (${totalSlots}/${SLOTS} slots)`));
-console.log(`  ${'Time'.padEnd(6)}  ${'Scene'.padEnd(SLOT_LABEL_W)}  ${'Location'.padEnd(LOC_W)}  Dur`);
-console.log(`  ${LINE.slice(2)}`);
-
-for (const entry of schedule) {
-  const time  = slotToTime(entry.slot);
-  const label = entry.label.padEnd(SLOT_LABEL_W);
-  const loc   = entry.location.padEnd(LOC_W);
-  const dur   = `${entry.duration} slot${entry.duration === 1 ? '' : 's'}`;
-  console.log(`  ${time}  ${label}  ${loc}  ${dur}`);
-}
-
 console.log('');
