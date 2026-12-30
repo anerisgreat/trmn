@@ -263,15 +263,15 @@ export class Director {
     const rng = makeRng(seed, 700000 + day * 3 + (entry.slot ?? slot) * 7), extraRng = makeRng(seed, 900000 + day * 5 + (entry.slot ?? slot));
     const st = this.half = { root, sky, rng, set, ride, actors: [], cams: [], ctx, entry, day, slot, loc, light, t: 0 };
     yield; yield* this._cast(st, life, day, entry, rng, extraRng, tone);
-    yield; this._motion(st, rng); this._angle(st);
+    yield; this._tables(st); this._motion(st, rng); this._angle(st);
     for (const a of st.actors) { a.c.update(0.4, 0.016); a.c.group.updateMatrixWorld(true); }
     set.animate?.(0.1, 0.016);
     yield* this._cameras(st, rng);
     return st;
   }
   *_cast(st, life, day, entry, rng, extraRng, tone) {
-    const { set, ctx } = st, marks = set.marks, staff = STAFF[entry.sceneId], asked = staff && /^sit/.test(entry.pose) ? 'talk' : entry.pose || 'idle',
-      wanted = marks.does && /^work_/.test(entry.sceneId || '') && !/^sit/.test(asked) && !marks.does.includes(asked) ? marks.does[0] : asked, want = need(wanted);
+    const { set, ctx } = st, marks = set.marks, script = entry.as || entry.sceneId || '', staff = STAFF[script], asked = staff && /^sit/.test(entry.pose) ? 'talk' : entry.pose || 'idle',
+      wanted = marks.does && /^work_/.test(script) && !/^sit/.test(asked) && !marks.does.includes(asked) ? marks.does[0] : asked, want = need(wanted);
     let others = [...(marks.others || [])], main = marks.main;
     // Raised marks at a concert are the stage: only musicians (or a star who plays) stand there.
     const stage = ['concert', 'festival'].includes(entry.location) ? others.filter(m => kind(m) === 'stand' && m.y > 0.6) : [];
@@ -311,7 +311,7 @@ export class Director {
       const p = info.pet ? (pose || 'idle') : pose; c.setPose(p, { gear: !marks.has?.includes(p) }); st.root.add(c.group);
       const a = { c, mark, pose: p, ...info, x: mark.x, z: mark.z, ry: mark.ry || 0, y: lift }; st.actors.push(a); return a;
     };
-    const wear = { masterSeed: life.masterSeed, scene: entry.sceneId, location: entry.location, season: ctx.season, weather: ctx.weather, people: life.people, state: ctx.state, temp: ctx.temp, wind: ctx.wind, precip: ctx.weather === 'rain' || ctx.weather === 'snow' ? 1 : 0, snowDepth: ctx.snowDepth, hobby: ctx.hobby?.id, climate: ctx.climate.id, night: ctx.night, hi: safe(() => World.dayWeather(ctx.seed, day).hi, ctx.temp), had: hadBy(life, day) };
+    const wear = { masterSeed: life.masterSeed, scene: script, location: entry.location, season: ctx.season, weather: ctx.weather, people: life.people, state: ctx.state, temp: ctx.temp, wind: ctx.wind, precip: ctx.weather === 'rain' || ctx.weather === 'snow' ? 1 : 0, snowDepth: ctx.snowDepth, hobby: ctx.hobby?.id, climate: ctx.climate.id, night: ctx.night, hi: safe(() => World.dayWeather(ctx.seed, day).hi, ctx.temp), had: hadBy(life, day) };
     const tokens = [...(entry.cast || [])];
     // Behind the scenes the star is not in shot: the first extra takes the lead.
     // At home there is seldom a bed at hand: who dies there lies on the sofa or the floor, eyes closed.
@@ -437,6 +437,16 @@ export class Director {
   _ground(p) {
     this.ray.set(V(p.x, 1.5, p.z), V(0, -1, 0)); this.ray.far = 3;
     const h = this.ray.intersectObject((this.half || this.stageNow).set.group, true)[0]; return h ? h.point.y : -9;
+  }
+  /** Everybody seated learns how high the table in front of them is, so that hands and paper lie on it. */
+  _tables(st) {
+    for (const a of st.actors) {
+      if (a.pet || a.held || kind(a.mark) !== 'sit' || !a.c.setDesk) continue; const sn = Math.sin(a.ry), cs = Math.cos(a.ry), rows = [], tall = a.c.height || 1.7;
+      const top = (side, d) => { this.ray.set(V(a.x + sn * d + cs * side, a.y + 1.25, a.z + cs * d - sn * side), V(0, -1, 0)); this.ray.far = 0.85; const h = this.ray.intersectObject(st.set.group, true).find(x => x.point.y - a.y < 1.0); return h ? h.point.y - a.y : 0; };
+      for (let d = 0.2; d < 0.75; d += 0.05) { const l = [-0.16, 0, 0.16].map(s => top(s, d)).filter(y => y > 0.52).sort((p, q) => p - q); if (l.length > 1) rows.push({ d, y: l[0] }); }      // the lowest: not the bowl on the table
+      if (rows.length < 3) continue; const y = Math.min(...rows.map(r => r.y)), edge = rows[0].d, z = Math.max(edge + 0.1, tall * 0.2), far = tall * 0.31;
+      if (y < 0.46 + tall * 0.27 && z < far) a.c.setDesk({ y, z });
+    }
   }
   /** Room for somebody to lie down: along the sofa, else on an empty piece of floor. */
   _rest(main, others, sofa) {

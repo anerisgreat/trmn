@@ -69,7 +69,8 @@ funeral child_death remembrance parents_divorce parent_new_partner parent_job_lo
 seen_that_extra rain_only_here sky_tear (three more very rare "the show leaks through" events)
 
 ## Schedule: SCENES[sceneId] = { label, location, defaultDuration, minDuration, maxDuration, pose, cast, weatherSafe? }
-generateDaySchedule(...) → [{ slot, duration, sceneId, location, label, pose, cast }].
+generateDaySchedule(...) → [{ slot, duration, sceneId, location, label, pose, cast, as? }].
+`as`: the scene whose place, pose and marks are borrowed: `first_day_at_work` happens at the star's own workplace.
 pose ∈ POSES. cast = array of tokens, resolved by the director to living people:
 spouse partner child children parent parents mother father sibling friend friends grandparent grandchild great_grandchild coworker pet, or `extra:<archetype>`.
 
@@ -172,9 +173,9 @@ Vehicles that rock carry `userData.ride = true` on the rocking group (see `sway`
 
 ## Channels and seasons
 A viewer types a name; the name is the star. `names.js`: `readName(typed)` tidies it (`key`, in capitals, decides the person), `castName(typed, season)` → `{ seed, sex, first, last, known }`, which goes into `simulateLife(seed, who)`. Sex: `friends.js` (edited by hand), then `MORE`, then the big table (`names-data.js`, made by `scripts/pack-names.py`), else a coin toss by name.
-`seasons.js`: start of each season, `firstDay(life)` = the star's day of life on that day (PRNG offset −5; 10% are born within two weeks, the others are up to 60 years old, nobody within 300 days of death).
+`seasons.js`: `STARTS`, the list of season starts (a future date waits for its day). The start, in seconds, is hashed into the seed of every name, so another date is another cast.  `firstDay(life)` = the star's day of life on that day (PRNG offset −5; 10% are born within two weeks, the others are up to 60 years old, nobody within 300 days of death).
 `ui/live.js`: `channelAt(life, ms)` → `{ state: 'unborn' | 'live' | 'over', day, n, days }` (`day`: day of the life, `n`: number of the episode, `days`: until the birth). `life.channel` marks a named life; it runs once, without repeats.
 
 **Episodes.** One real day shows one day of the life, and a year of the life has only 36 or 37 of them. `episodes(life)` chooses which: every day with an event is on air, the days after a big event follow one another (illness, holiday, mourning, honeymoon), weekdays stay in order where they can, and quiet weeks are skipped. So long things (school, a career) go ten times faster and short things run at their own speed. The simulation itself keeps years of 365.25 days. `scripts/check-episodes.mjs` checks all of this. What must happen shortly after an event is an event too (`THEN` in `life.js`: funeral, honeymoon, first Monday of retirement).
 Modes in `ui/main.js`: `gate`, `watch`, `retro` (finished lives only), `dev` (`?dev`). Addresses: `#name=Aner`, `&season=1`; in dev also `#seed= &day= &slot=`. `#at=` works in dev and on localhost.
-`node scripts/season.mjs --launch` starts the latest season now and stores a fingerprint; without arguments it checks that no launched season has changed. After a launch, `life.js`, `world.js` and the name lists must keep giving the same lives.
+`node scripts/season.mjs --launch` starts the last season of the list now and stores a fingerprint in `scripts/launched.json` (`--next` adds a season, `--again` starts the last one over); without arguments it checks that no launched season has changed. After a launch, `life.js`, `world.js` and the name lists must keep giving the same lives.

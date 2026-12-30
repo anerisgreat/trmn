@@ -140,6 +140,9 @@ export const SCENES = {
   work_carpentry:       s('Building a chair',       'workshop',          6, 3, 12, 'hammer', ['coworker']),
   work_sort_tools:      s('Every tool in place',    'workshop',          2, 1, 4, 'clean'),
   work_sort_engine_tools: s('Sockets, by size',       'workshop',          2, 1, 4, 'clean'),
+  work_paint_walls:     s('Second coat',            'friend_home',       6, 3, 12, 'paint', ['coworker']),
+  work_crane_load:      s('Left a bit. Stop',       'job_site',          5, 2, 10, 'wave', ['extra:builder', 'coworker']),
+  work_watch_parts:     s('The smallest screw',     'workshop',          5, 2, 10, 'think'),
   work_farm_field:      s('In the field',           'farm',              6, 3, 12, 'carry', ['extra:farmer', 'coworker'], DRY),
   work_farm_animals:    s('Feeding the animals',    'farm',              4, 2, 8, 'carry', ['extra:farmer']),
   work_farm_fence:      s('Mending the barn',       'farm',              5, 2, 10, 'hammer', ['extra:farmer', 'coworker']),
@@ -149,8 +152,11 @@ export const SCENES = {
   // ── Work: creative ────────────────────────────────────────────────────────
   work_creative_studio: s('Studio work',            'studio',            8, 3, 14, 'paint', ['extra:artist']),
   work_sketch_ideas:    s('Sketching ideas',        'studio',            3, 1, 6, 'think'),
-  work_record_track:    s('Recording session',      'studio',            6, 3, 10, 'guitar', ['extra:musician', 'coworker']),
+  work_record_track:    s('Recording session',      'music_room',        6, 3, 10, 'piano', ['extra:musician', 'coworker']),
   work_rehearsal:       s('Sound check',            'concert',           4, 2, 8, 'guitar', ['extra:musician', 'extra:dj']),
+  work_flower_wreath:   s('Mind the thorns', 'garden_center',    5, 2, 10, 'garden', ['extra:adult', 'coworker']),
+  work_fashion_pins:    s('Pins, everywhere',       'studio',            5, 2, 10, 'think', ['extra:adult', 'coworker']),
+  work_play_test:       s('Finding the bug on purpose', 'office',        5, 2, 10, 'sit_play', ['coworker']),
   work_stage_rehearsal: s('Rehearsal',              'venue',             6, 3, 10, 'talk', ['coworker', 'extra:director_man']),
   work_write_cafe:      s('Writing at the cafe',    'cafe',              5, 2, 10, 'sit_work', ['extra:barista']),
   work_write_draft:     s('Third draft',            'studio',            6, 3, 12, 'sit_work'),
@@ -668,7 +674,7 @@ export const SCENES = {
 
   // ── Life events: work and fame ────────────────────────────────────────────
   job_interview:        s('Job interview',          'office/conference', 3, 2, 4, 'talk', ['extra:executive', 'extra:office_worker']),
-  first_day_at_work:    s('Whose chair is this?',   'office',            6, 3, 8, 'sit_work', ['coworker', 'extra:executive']),
+  first_day_at_work:    s('The first day',          'office',            6, 3, 8, 'sit_work', ['coworker', 'extra:executive']),      // set where the job is, see firstDayAt()
   promotion_news:       s('A bigger desk',          'office/conference', 2, 1, 4, 'cheer', ['coworker', 'extra:executive']),
   fired_talk:           s('Close the door, please', 'office/conference', 2, 1, 4, 'sit', ['extra:executive']),
   carry_box_out:        s('One cardboard box',      'street',            2, 1, 3, 'carry'),
@@ -702,7 +708,7 @@ export const SCENES = {
   sports_match:         s('Section C, row 12',      'stadium',           8, 5, 10, 'cheer', ['friends', 'extra:athlete']),
   marathon:             s('Marathon',               'street',            14, 8, 18, 'run', ['extra:athlete', 'extra:jogger', 'extra:adult']),
   marathon_finish:      s('Finish line',            'stadium',           2, 1, 4, 'cheer', ['spouse', 'friends', 'extra:athlete']),
-  learn_instrument:     s('First three chords',     'studio',            4, 2, 6, 'guitar', ['extra:musician']),
+  learn_instrument:     s('First three chords',     'music_room',            4, 2, 6, 'piano', ['extra:musician']),
   new_hobby:            s('Buying all the gear',    'store',             3, 2, 5, 'think', ['extra:shopkeeper']),
   lifelong_dream:       s('Exactly as imagined',    'mountain',          8, 4, 10, 'cheer', ['spouse', 'friend']),
   midlife_crisis:       s('A very red car',         'car',               5, 3, 8, 'sit_drive'),
@@ -2300,17 +2306,18 @@ JOBS[1].push(
   J('daycare',        [row('work_daycare_jackets', 5), row('work_daycare_nap', 2)], { start: 6, len: 32, t: /nursery|child|nanny|day ?care|kindergarten|au pair/i }),
   J('care_home',      [row('work_care_round', 5), row('work_care_lunch', 2)], { start: 5, night: 1, t: /care |carer|caregiver/i }),
   J('fire_station',   [row('work_fire_waiting', 4), row('work_fire_polish', 3), row('work_fire_cat', 1)], { start: 6, night: 1, t: /fire|paramedic|ambulance/i }),
-  J('police_station', [row('work_police_desk', 4), row('work_police_beat', 3)], { start: 7, night: 1, t: /police|security|guard|warden/i }),
-  J('airplane',       [row('work_cabin_trolley', 5), row('work_gate_desk', 2)], { start: 6, t: /flight|cabin|steward/i }),
-  J('train',          [row('work_train_tickets', 5)], { start: 5, t: /conductor|train|ticket/i }),
+  J('police_station', [row('work_police_desk', 4), row('work_police_beat', 3)], { start: 7, night: 1, t: /police|security|detective/i }),
+  J('airplane',       [row('work_cabin_trolley', 5), row('work_gate_desk', 2)], { start: 6, t: /flight|cabin|steward|purser/i }),
+  J('airplane',       [row('work_gate_desk', 5), row('work_phone_call', 1)], { start: 6, t: /pilot|officer$/i }),
+  J('train',          [row('work_train_tickets', 5)], { start: 5, t: /conductor|\btrain\b|ticket/i }),
   J('city_square',    [row('work_courier', 5)], { start: 11, t: /courier|delivery|messenger/i }),
-  J('bar',            [row('work_bar_shift', 6), row('work_bar_glasses', 1.5)], { start: 40 }),
-  J('swimming_pool',  [row('work_pool_chair', 6), row('work_pool_lanes', 1)], { start: 8 }),
+  J('bar',            [row('work_bar_shift', 6), row('work_bar_glasses', 1.5)], { start: 40, t: /\bbar(back|tend)|nightlife/i }),
+  J('swimming_pool',  [row('work_pool_chair', 6), row('work_pool_lanes', 1)], { start: 8, t: /lifeguard|pool/i }),
   J('gym',            [row('work_gym_trainer', 6), row('work_gym_weights', 1.5)], { start: 10 }),
   J('laundromat',     [row('work_laundry_folding', 6), row('work_laundry_coins', 1.5)], { start: 8 }),
   J('train_station',  [row('work_station_platform', 6)], { start: 4 }),
-  J('zoo',            [row('work_zoo_buckets', 4), row('work_zoo_questions', 3)], { start: 6 }),
-  J('museum',         [row('work_museum_guard', 5), row('work_museum_tour', 3)], { start: 12 }),
+  J('zoo',            [row('work_zoo_buckets', 4), row('work_zoo_questions', 3)], { start: 6, t: /zoo/i }),
+  J('museum',         [row('work_museum_guard', 5), row('work_museum_tour', 3)], { start: 12, t: /museum|cloakroom|tour guide|visitor/i }),
   J('office',         [row('work_reception', 6), row('work_email', 1.5), ...CAKE], { start: 10, t: /reception/i }),
 );
 JOBS[2].push(
@@ -2318,14 +2325,14 @@ JOBS[2].push(
   J('office',         [row('work_blueprint', 5), row('work_desk', 3), row('work_site_plans', 1.5), ...CAKE], { start: 13, home: 1, t: /architect|planner|surveyor/i }),
   J('store',          [row('work_pharmacy', 6), row('work_stock_shelves', 1.5)], { start: 11, t: /pharmac|optician/i }),
   J('hospital/room',  [row('work_ward_beds', 5), row('work_ward_round', 2), row('work_email', 1)], { start: 6, night: 1 }),
-  J('therapy_office', [row('work_therapy_hour', 6), row('work_therapy_notes', 2)], { start: 13 }),
+  J('therapy_office', [row('work_therapy_hour', 6), row('work_therapy_notes', 2)], { start: 13, t: /psycho|therap|clinical/i }),
   J('university/hall', [row('work_lecture_hall', 5), row('work_email', 1.5)], { start: 14 }),
   J('vet',            [row('work_vet_table', 5), row('work_vet_waiting', 2)], { start: 9, t: /\bvet/i }),
   J('dentist',        [row('work_dentist_chair', 5), row('work_dentist_xray', 1.5)], { start: 9, t: /dentist|dental|orthodont/i }),
   J('library',        [row('work_library_counter', 4), row('work_library_return', 4)], { start: 12, t: /librar|archiv/i }),
   J('observatory',    [row('work_observatory', 5), row('work_email', 1.5)], { start: 28, t: /astronom|physic|meteorolog/i }),
   J('aquarium',       [row('work_aquarium_feed', 5), row('work_email', 1)], { start: 10, t: /biolog|zoolog|marine|ecolog/i }),
-  J('friend_home',    [row('work_viewing', 5), row('work_phone_call', 2), row('work_email', 1.5)], { start: 14, t: /estate|realtor|insurance|salesp/i }),
+  J('friend_home',    [row('work_viewing', 5), row('work_phone_call', 2), row('work_email', 1.5)], { start: 14, t: /estate ag|realtor|insurance|sales/i }),
 );
 JOBS[3].push(
   J('mechanic',       [row('work_mechanic_lift', 5), row('work_mechanic_quote', 1.5)], { start: 8, t: /mechanic/i }),
@@ -2333,27 +2340,34 @@ JOBS[3].push(
   J('harbour',        [row('work_boat_catch', 5), row('work_harbour_nets', 4)], { start: 1, t: /fisher|sailor|dock|boat|harbou?r/i }),
   J('rooftop',        [row('work_roof', 6), row('work_carry_beams', 1.5), row('work_site_plans', 1)], { start: 5, t: /roof|chimney|solar/i }),
   J('job_site',       [row('work_wiring', 6), row('work_site_plans', 1)], { start: 6, t: /electric|elevator|lift /i }),
-  J('friend_home',    [row('work_pipes', 6), row('work_phone_call', 1)], { start: 8, t: /plumb|heating|painter|tiler/i }),
-  J('forest',         [row('work_forest_marks', 4), row('work_forest_logs', 4)], { start: 5 }),
-  J('gas_station',    [row('work_truck_road', 6), row('work_truck_stop', 1.5)], { start: 1 }),
+  J('friend_home',    [row('work_pipes', 6), row('work_phone_call', 1)], { start: 8, t: /plumb|heating|tiler/i }),
+  J('friend_home',    [row('work_paint_walls', 6), row('work_phone_call', 1)], { start: 8, t: /decorat/i }),
+  J('job_site',       [row('work_crane_load', 5), row('work_site_plans', 2), row('work_carry_beams', 1)], { start: 5, t: /crane|construction manager/i }),
+  J('workshop',       [row('work_watch_parts', 5), row('work_sort_tools', 1.5)], { start: 10, t: /watchmak|clock/i }),
+  J('forest',         [row('work_forest_marks', 4), row('work_forest_logs', 4)], { start: 5, t: /forest/i }),
+  J('gas_station',    [row('work_truck_road', 6), row('work_truck_stop', 1.5)], { start: 1, t: /truck|haulage/i }),
+  J('gas_station',    [row('work_truck_stop', 5), row('work_phone_call', 1)], { start: 3, t: /pump/i }),
   J('train_station',  [row('work_station_tracks', 6)], { start: 4, night: 1, t: /track worker|railway/i }),
-  J('train',          [row('work_train_driver', 5)], { start: 3, night: 1, t: /train|locomot|crane|truck/i }),
+  J('train',          [row('work_train_driver', 5)], { start: 3, night: 1, t: /\btrain\b|locomot/i }),
 );
 JOBS[4].push(
-  J('theatre',        [row('work_theatre_show', 4), row('work_stage_rehearsal', 4)], { start: 28, t: /actor|actress|comedian|director|puppet/i }),
-  J('theatre',        [row('work_theatre_set', 5), row('work_sketch_ideas', 1.5)], { start: 12, t: /set design|costume|stage|props/i }),
+  J('theatre',        [row('work_theatre_show', 4), row('work_stage_rehearsal', 4)], { start: 28, t: /actor|actress|comed|understudy|artistic director|puppet/i }),
+  J('theatre',        [row('work_theatre_set', 5), row('work_sketch_ideas', 1.5)], { start: 12, t: /set design|costume|stage|props|production design/i }),
   J('pottery_studio', [row('work_pottery_cups', 5), row('work_pottery_kiln', 1.5)], { start: 13, t: /potter|ceram|glass|sculpt/i }),
-  J('nightclub',      [row('work_dj_booth', 6), row('work_dj_soundcheck', 1.5)], { start: 44 }),
-  J('museum',         [row('work_museum_restore', 6), row('work_museum_guard', 1)], { start: 12 }),
+  J('nightclub',      [row('work_dj_booth', 6), row('work_dj_soundcheck', 1.5)], { start: 44, t: /\bdj\b|record label/i }),
+  J('museum',         [row('work_museum_restore', 6), row('work_museum_guard', 1)], { start: 12, t: /gallery|restorer|curator/i }),
   J('dance_studio',   [row('work_dance_teach', 5), row('work_sketch_ideas', 0.6)], { start: 18, t: /danc|choreo/i }),
-  J('music_room',     [row('work_music_teach', 5), row('work_record_track', 1.5)], { start: 16, t: /music t|composer|pianist|singer/i }),
+  J('music_room',     [row('work_music_teach', 5), row('work_record_track', 1.5)], { start: 16, t: /music t|composer|pianist|singer|conservatory/i }),
+  J('garden_center',  [row('work_flower_wreath', 5), row('work_plant_nursery', 2)], { start: 10, t: /florist|floral/i }),
+  J('studio',         [row('work_fashion_pins', 5), row('work_sketch_ideas', 2)], { start: 13, t: /seamstress|fashion/i }),
+  J('office',         [row('work_play_test', 5), row('work_code', 3), row('work_meeting', 1)], { start: 14, home: 1, t: /playtest|game/i }),
 );
 // Titles that belong to the first season's workplaces: [category, index in JOBS[category], title].
-for (const [cat, i, t] of [[1, 0, /shop|sales|retail/i], [1, 1, /cashier/i], [1, 2, /barista/i], [1, 3, /cook|chef|dishwash/i], [1, 4, /wait|server|sommelier|bartend/i], [1, 5, /hairdress|beaut|nail|stylist/i], [1, 6, /care worker|orderly|nurse/i],
-  [1, 7, /bus|tram|taxi|driver/i], [1, 8, /hotel|housekeep|concierge|porter/i], [2, 0, /account|analyst|clerk|manager|civil|bookkeep|consult|market|econom|hr\b/i], [2, 1, /account|analyst|clerk|manager|civil|bookkeep|consult|dispatch|translat/i],
-  [2, 2, /bank|teller|broker/i], [2, 3, /law|legal|judge|notary/i], [2, 4, /doctor|psycho|therap/i], [2, 5, /nurse|surgeon|midwife/i], [2, 6, /teacher|headm/i], [2, 7, /scien|chemist|professor|lectur|research/i], [2, 8, /journal|press/i],
-  [3, 0, /brick|builder|mason|construct|plaster|roofer's/i], [3, 1, /tool|smith|repair/i], [3, 2, /carpent|joiner|cabinet|upholster/i], [3, 3, /farm|shepherd|vintner|forest/i], [3, 4, /machin|weld|print|factory|assembl|tailor/i], [3, 5, /garden|landscap/i],
-  [4, 0, /design|illustr|artist|painter|animat|tattoo/i], [4, 1, /photo|film|camera/i], [4, 2, /music|\bdj\b|sound/i], [4, 4, /writer|author|poet|novel/i], [4, 5, /journal|report|copywrit|editor|cartoon/i], [4, 6, /editor|critic|translat|book/i]]) JOBS[cat][i].t = t;
+for (const [cat, i, t] of [[1, 0, /shop|sales|retail/i], [1, 1, /cashier/i], [1, 2, /barista/i], [1, 3, /cook|chef|dishwash|kitchen/i], [1, 4, /wait|server|sommelier|restaurant/i], [1, 5, /hairdress|beaut|nail|stylist/i], [1, 6, /care worker|orderly|nurse/i],
+  [1, 7, /bus|tram|taxi|driver/i], [1, 8, /hotel|housekeep|concierge|bellhop/i], [2, 0, /account|analyst|clerk|manager|civil|bookkeep|consult|market|econom|hr\b/i], [2, 1, /account|analyst|clerk|manager|civil|bookkeep|consult|dispatch|translat/i],
+  [2, 2, /bank|teller|broker/i], [2, 3, /law|legal|judge|notary/i], [2, 4, /doctor/i], [2, 5, /nurse|surgeon|midwife/i], [2, 6, /teacher|headm/i], [2, 7, /scien|chemist|professor|lectur|research/i], [2, 8, /journal|press/i],
+  [3, 0, /brick|builder|mason|construct|plaster|roofer's/i], [3, 1, /tool|smith|repair/i], [3, 2, /carpent|joiner|cabinet|upholster/i], [3, 3, /farm|shepherd|vintner/i], [3, 4, /machin|weld|print|factory|assembl|tailor/i], [3, 5, /garden|landscap/i],
+  [4, 0, /design|illustr|artist|painter|animat|tattoo|creative director/i], [4, 1, /photo|film|camera|runner|executive producer/i], [4, 2, /music|sound/i], [4, 4, /writer|author|poet|novel/i], [4, 5, /journal|report|copywrit|editor|cartoon/i], [4, 6, /editor|critic|translat|book/i]]) JOBS[cat][i].t = t;
 
 /** Where this person works now: by job title and its workplace when the life is given, else drawn once per life and category. */
 function workplace(c, life) {
@@ -2363,6 +2377,11 @@ function workplace(c, life) {
   const is = j => j.t?.test(now.title), at = j => j.loc === now.work;
   const fits = !now ? [] : [jobs.filter(j => is(j) && at(j)), jobs.filter(is), jobs.filter(at), Object.values(JOBS).flat().filter(at)].find(x => x.length) ?? [];
   return fits.length ? fits[Math.floor(u * fits.length)] : jobs[Math.floor(u * jobs.length)];
+}
+/** Somebody's first day is at their own place of work, not in just any office: the most usual scene of that job. */
+function firstDayAt(c) {
+  const id = c.job?.rows.filter(r => /^work_/.test(r[0]) && c.job.loc !== 'office').sort((a, b) => b[1] - a[1])[0]?.[0], sc = SCENES[id];
+  return sc ? { as: id, sc: { ...sc, cast: [...new Set(['coworker', ...sc.cast])] } } : null;
 }
 const CATEGORY = { service: 1, professional: 2, trade: 3, creative: 4 };
 
@@ -3405,7 +3424,7 @@ export function generateDaySchedule(today, traits, dayEvents, currentDay, master
   const inTown = loc => /^(museum|restaurant|bar)/.test(loc);
   const emit = (id, slot, duration) => {
     if (ALONE[id] && mateAway(c) && duration <= SCENES[ALONE[id]].maxDuration) id = ALONE[id];
-    const sc = SCENES[id];
+    const first = id === 'first_day_at_work' ? firstDayAt(c) : null, sc = first ? { ...first.sc, label: SCENES[id].label } : SCENES[id];
     let prev = entries.at(-1);
     // On vacation the hotel is next to everything except the town.
     if (c.vac && prev && prev.location !== sc.location && zoneOf(prev.location) && zoneOf(sc.location) &&
@@ -3420,6 +3439,7 @@ export function generateDaySchedule(today, traits, dayEvents, currentDay, master
     const e = { slot, duration, sceneId: id, location, label: sc.label, pose: sc.pose, cast: castFor(c, sc, id, slot) };
     if (c.age < 1.5 && !sc.absent) e.pose = babyPose(c, sc, e.cast);
     if (sc.absent) e.absent = true;
+    if (first) e.as = first.as;
     entries.push(e);
   };
   const fill = (rows, fallback, fade, a, b) => {

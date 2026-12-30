@@ -8,7 +8,7 @@
 // 5. after every heavy event of the real lives, the days that follow: no work, no outings; the last day fits its cause
 // 6. two who live together share their evenings, until it gets tense
 // The weather is checked by the hour, hobbies by index, cars for a grown-up.
-// Sharded over two worker threads.
+// Sharded over four worker threads; the result does not depend on their number.
 
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { generateDaySchedule, weatherFor, seasonOf, calendarFor, slotToTime, SCE
 import { HOBBIES } from '../life.js';
 import { weatherAt, skyAt, dayWeather, climateOf, CLIMATE_IDS } from '../world.js';
 
-const WORKERS = 2;
+const WORKERS = 4;
 const LIMITS = { idle: 0.05, teleports: 0.03, top20: 0.9 };
 // Different waking scenes on an average day, and in an average week.
 const VARIETY = { day: 8, week: 25 };
@@ -112,7 +112,7 @@ function makeChecker(vocab) {
       slot += e.duration;
       if (!sc.filler && (e.duration < sc.minDuration || e.duration > sc.maxDuration)) error('duration out of limits', () => `${at()} ${e.duration}`);
       const rehomed = info.home && (e.location === 'dorm/room' || e.location === 'care_home');
-      if (e.location !== sc.location && !rehomed) error('location differs from its scene', at);
+      if (e.location !== (SCENES[e.as] ?? sc).location && !rehomed) error('location differs from its scene', at);
       if (!vocab.locations.has(e.location)) error('unknown location', () => `${at()} ${e.location}`);
       if (!vocab.poses.has(e.pose)) error('unknown pose', () => `${at()} ${e.pose}`);
       if (e.label !== sc.label || !Array.isArray(e.cast)) error('malformed entry', at);
@@ -341,7 +341,7 @@ function work({ index, seeds, step }) {
       if (!t.alive) break;
     }
     afterwards(life, seed, day, error, r); together(life, seed, r);
-    if (i % 8 < WORKERS) weeksOf(life, seed, i, r);      // a quarter of the lives
+    if (i % 8 < 2) weeksOf(life, seed, i, r);      // a quarter of the lives
   }
 
   const traitsOf = rng => ({ sex: rng() < 0.5 ? 0 : 1, introversion: rng(), ambition: rng(), resilience: rng(), baseHealth: rng() });

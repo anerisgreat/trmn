@@ -12,7 +12,7 @@ nix run .#schedule # daily schedule CLI (-- --help; --week prints seven days)
 
 node scripts/check-life.mjs       # ~40 population targets, invariants, determinism (N=1000)
 node scripts/check-schedule.mjs   # ~339k days: slots, vocabulary, coverage, casting
-node scripts/season.mjs           # launched seasons must not have changed; --launch starts the latest season now
+node scripts/season.mjs           # launched seasons must not have changed; --launch starts the last season of the list now (--next: a new one)
 node scripts/check-episodes.mjs    # every event falls on a day that is broadcast; days after big events follow at once
 node scripts/check-recap.mjs       # recaps: enough items, everybody's facts, whole sentences (--show SEED DAY prints them)
 node scripts/check-world.mjs      # weather, food, belongings
@@ -35,7 +35,7 @@ If a model hash is wrong, `nix build` prints the correct one; update `flake.nix`
 ## Channels and Seasons
 
 Viewers type a name and see that name's life, live. Same name = same person for everybody. The full interface is behind `?dev`; the page must not mention seasons while there is only one. Details: `docs/CONTRACT.md`, "Channels and seasons".
-After a season is launched its lives are fixed: changes to `life.js`, `world.js` or the name lists must not alter them. To set a name's sex, edit `friends.js`.
+After a season is launched its lives are fixed: changes to `life.js`, `world.js` or the name lists must not alter them. To set a name's sex, edit `friends.js`. Until the launch, changing the start date in `seasons.js` gives every name a new life.
 
 ## Key Files
 
@@ -51,7 +51,7 @@ After a season is launched its lives are fixed: changes to `life.js`, `world.js`
 | `ui/audio.js` | All sound, made in code: lo-fi music, room sounds by location, voices. Starts only on a click |
 | `ui/voice.js`, `ui/voice-worker.js` | The invented language: runs the tiny-trmn-tts model (`assets/voice/voice.bin`) in plain JS + WASM SIMD |
 | `friends.js`, `names.js`, `names-data.js` | Name → seed, sex, how it is written; `friends.js` is edited by hand |
-| `seasons.js` | Start of each season, everybody's age at that moment |
+| `seasons.js` | The list of season starts; everybody's age at that moment. The start date is part of every seed |
 | `world.js`, `food.js`, `belongings.js` | Climate and weather; dishes; cars, homes, keepsakes and place names. Run in Node too |
 | `life.js` | Life simulation, PRNG, people, `EVENT_INFO`. Runs in Node too |
 | `chronicle.js` | `buildChronicle(life)`, `statsUpTo(life, day)`. Runs in Node too |

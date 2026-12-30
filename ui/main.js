@@ -8,7 +8,7 @@ import { initTalk } from './talk.js';
 import { starNow, channelAt, slotNow, channelNo } from './live.js';
 import { makeCaptions } from './captions.js';
 import { makeBroadcast } from './broadcast.js';
-import { SEASONS, latest } from '../seasons.js';
+import { begun, latest } from '../seasons.js';
 import { makeAudio } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -222,8 +222,8 @@ function expecting(me) {
   player.paused = false; player.ended = false; $('live').textContent = 'SOON'; $('live').className = 'live off'; director.frozen = false; director.calm = true; audio.pause(false);
   look(); if (me === tuning) { waiting = setInterval(look, 5000); $('splash').classList.add('gone'); music(); }
 }
-if (SEASONS.length > 1) {                                                    // a single season is never mentioned
-  $('season').innerHTML = SEASONS.map(s => `<option value="${s.n}">Season ${s.n}</option>`).join(''); $('season-pick').hidden = false;
+if (begun().length > 1) {                                                    // a single season is never mentioned
+  $('season').innerHTML = begun().map(s => `<option value="${s.n}">Season ${s.n}</option>`).join(''); $('season-pick').hidden = false;
   $('season').onchange = e => { if (life?.channel) location.hash = channelHash(life.channel.name, e.target.value); };
 }
 function expose() { if (life.channel) $('season').value = life.channel.season;

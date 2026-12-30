@@ -1,8 +1,9 @@
 // names.js — from a typed name to a person: how it is written, which seed it has, male or female.
-// The same name always gives the same person, however it is typed. Runs in Node too.
+// The same name always gives the same person within a season, however it is typed. Runs in Node too.
 // Once a season is on air, do not change the answer for any name (scripts/season.mjs checks a sample).
 import { FEMALE, MALE } from './names-data.js';
 import { WOMEN, MEN } from './friends.js';
+import { latest, seasonSeed } from './seasons.js';
 
 const list = s => s.trim().split(/\s+/);
 const OURS = { F: list(WOMEN.toUpperCase()), M: list(MEN.toUpperCase()) };      // edited by hand, wins over everything below
@@ -42,7 +43,7 @@ export function readName(typed) {
   return { key, first: words[0], last: words.slice(1).join(' ') || null, known: title(key.split(' ')[0]) };
 }
 /** The person of that name in a season → { seed, sex, first, last, known, key } or null. */
-export function castName(typed, season = 1) {
-  const n = readName(typed); if (!n) return null; const seed = hash(`SEASON ${season}|${n.key}`);
+export function castName(typed, season = latest()) {
+  const n = readName(typed); if (!n) return null; const seed = hash(`${seasonSeed(season)}|${n.key}`);
   return { ...n, seed, sex: sexOf(n.key.split(' ')[0]) ?? (hash(`SEX|${n.key}`) >>> 7) % 2 };
 }

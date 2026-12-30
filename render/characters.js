@@ -706,6 +706,7 @@ function buildTorso(D, s, o) {
   return b;
 }
 
+const COAT_LEN = { parka: 0.36, trench: 0.64, puffer: 0.12, duffle: 0.46, peacoat: 0.2, rain: 0.5 };
 function buildPelvis(D, o, s) {
   const b = new Build(), c = o.top === 'onesie' || o.top === 'onepiece' && o.bot === 'none' ? o.tc : o.bc ?? o.legs ?? o.sc ?? o.tc;
   b.loft([{ y: -D.lr * 1.15, w: D.hipW * 0.72, d: D.depth * 0.72 }, { y: -D.lr * 0.2, w: D.hipW * 1.02, d: D.depth * 1.0 }, { y: D.T * 0.08, w: D.hipW * 0.98, d: D.depth * 0.97, z: D.belly * 0.4 }], c);
@@ -713,6 +714,13 @@ function buildPelvis(D, o, s) {
   return b;
 }
 
+/** How far down from the hip a skirt or a coat hides the legs; 0: not worth it. */
+const hemOf = (D, o) => { const l = max(o.skirt ?? 0, o.coat != null ? COAT_LEN[o.coatKind] ?? 0.42 : 0, o.top === 'labcoat' ? 0.5 : 0); return l > 0.18 ? D.leg * l * 0.93 : 0; };
+/** The part of a leg that shows below a hem: everything above is folded away, so that it cannot come through the cloth. */
+function below(mesh, depth) {
+  const g = mesh.geometry.clone(), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > -depth) p.setXYZ(i, p.getX(i) * 0.8, -depth, p.getZ(i) * 0.8);
+  p.needsUpdate = true; g.computeBoundingSphere(); const m = new THREE.Mesh(g, mesh.material); m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; m.visible = false; return m;
+}
 /** The hem swings with the legs and the waist stays where the torso ends: two morphs, deeper and wider. */
 function flowing(geo, D) {
   const p = geo.attributes.position, n = p.count, deep = new Float32Array(n * 3), wide = new Float32Array(n * 3);
@@ -724,7 +732,7 @@ function flowing(geo, D) {
 function buildSkirt(D, o) {
   const list = [];
   if (o.skirt) list.push([o.skirt, o.sc, o.flare ?? (o.skirt > 0.75 ? 1.55 : 1.62), 1]);
-  if (o.coat != null) list.push([{ parka: 0.36, trench: 0.64, puffer: 0.12, duffle: 0.46, peacoat: 0.2, rain: 0.5 }[o.coatKind] ?? 0.42, o.coat, 1.38, 1.1]);
+  if (o.coat != null) list.push([COAT_LEN[o.coatKind] ?? 0.42, o.coat, 1.38, 1.1]);
   if (o.top === 'labcoat') list.push([0.5, o.tc, 1.35, 1.04]);
   if (o.coat == null && (o.top === 'suit' || o.top === 'blazer' || o.top === 'cardigan' || o.top === 'chef' || o.top === 'jacket' || o.top === 'turnout' || o.top === 'hivis') && !o.skirt) list.push([0.13, o.tc, 1.14, 1.04]);
   if (o.apron != null) list.push([0, o.apron]);
@@ -1360,7 +1368,7 @@ class Rig {
     v[C.z] = clamp(0.21 - D.thigh, -0.05, 0.1); const short = D.thigh < 0.31;      // small children: legs over the edge of the seat, not through it
     this.legs(hx, this.spec.outfit.skirt ? 0.025 : 0.07, short ? 0.35 : hx); if (!touch && !short) { v[C.Lk] += 0.28 * sin(T * 2.4) - 0.1; v[C.Rk] -= 0.28 * sin(T * 2.4) + 0.1; }
     if (this.spec.age < 0.5) { v[C.rp] = -0.5; v[C.hp] = 0.25; v[C.y] += 0.02; }
-    const lap = -D.shY + D.lr * 1.05 + 0.03, b = 0.006 * sin(T * 1.7);
+    const lap = -D.shY + D.lr * 1.05 + 0.03, b = 0.006 * sin(T * 1.7), top = this.desk; if (top && /^sit_(work|eat|write|drink|play)$/.test(pose)) { this.atDesk(pose, T, top); if (pose !== 'sit_play' || this.spec.play === 'board') return; }
     switch (pose) {
       case 'sit_work': v[C.sp] = 0.1; v[C.hp] = 0.12; v[C.look] = 0.18; this.hand('L', W * 0.6, max(lap + 0.1, -0.52 * A) + 0.008 * sin(T * 11), 0.66 * A); this.hand('R', W * 0.6, max(lap + 0.1, -0.52 * A) + 0.008 * sin(T * 12.7 + 1), 0.66 * A); break;
       case 'sit_eat': { const f = smooth(pulse(T * 1.5, 1.4)), hp = 0.16 * f + 0.08, [y, z] = this.face(0.2, 0.07 * D.k, hp); v[C.sp] = 0.09; v[C.hp] = hp; v[C.look] = 0.3 * (1 - f); this.hand('R', lerp(W * 0.6, 0.02, f), lerp(max(lap + 0.12, -0.5 * A), y, f), lerp(0.62 * A, z + 0.04, f), 1, -0.7, 0); this.hand('L', W * 0.75, max(lap + 0.1, -0.52 * A), 0.58 * A); break; }
@@ -1381,6 +1389,15 @@ class Rig {
       case 'pottery': { const u = 0.5 - 0.5 * cos(T * 0.5), y = 0.56 + 0.1 * u, r = 0.095 + 0.025 * sin(T * 0.5); if (!short) { v[C.Lo] = v[C.Ro] = 0.42; } v[C.sp] = 0.3; v[C.hp] = 0.2; v[C.look] = 0.05; this.reach('L', r, y + 0.02 * sin(T * 1.7), 0.5, 1, -0.5, -0.4); this.reach('R', r, y, 0.49, 1, -0.5, -0.4); break; }
       default: this.hand('L', W * 0.62, lap + b, D.thigh * 0.72 + v[C.z] * 0.3, 1, -0.4, -0.5); this.hand('R', W * 0.62, lap + b, D.thigh * 0.66 + v[C.z] * 0.3, 1, -0.4, -0.5); v[C.hr] = 0.03 * sin(T * 0.5);
     }
+  }
+  /** At a table whose height is known: hands, paper and cup rest on it. `y`: its top, `z`: where the hands come down, both in root space. */
+  atDesk(pose, T, { y, z }) {
+    const { S, D } = this, v = S.v, W = D.sw, h = D.ar * 0.9 + 0.012, on = (q, x, dy = 0, dz = 0) => this.reach(q, x, y + h + dy, z + dz, 1, -0.55, -0.5);
+    if (pose === 'sit_work') { v[C.sp] = 0.1; v[C.hp] = 0.14; v[C.look] = 0.18; on('L', W * 0.6, 0.014 + 0.008 * sin(T * 11)); on('R', W * 0.6, 0.014 + 0.008 * sin(T * 12.7 + 1)); }
+    else if (pose === 'sit_write') { const n = T * 0.5 % 4, j = sin(T * 11), up = n > 3.4; v[C.sp] = 0.16; v[C.hp] = up ? 0.02 : 0.3; v[C.hr] = up ? 0.12 : 0.06; v[C.look] = up ? 0.6 : 0.04; on('L', W * 0.95, 0, -0.02); if (up) { const [q, d] = this.face(0.02, 0.02, 0.02); this.hand('R', W * 0.25, q, d, 1, -0.9, 0); } else on('R', W * (0.62 - 0.4 * (n % 1)) + 0.004 * j, 0.022 + 0.005 * j, 0.03); }
+    else if (pose === 'sit_eat') { const f = smooth(pulse(T * 1.5, 1.4)), hp = 0.16 * f + 0.08, [q, d] = this.face(0.2, 0.07 * D.k, hp); v[C.sp] = 0.09; v[C.hp] = hp; v[C.look] = 0.3 * (1 - f); this.hand('R', 0.02, q, d + 0.04, 1, -0.7, 0); this.keep('R'); on('R', W * 0.6, 0.035); this.mix('R', 1 - f); on('L', W * 0.8); }
+    else if (pose === 'sit_drink') { const u = T * 0.17 % 1, f = smooth(clamp(min(u / 0.12, (0.42 - u) / 0.12))), hp = 0.05 - 0.16 * f; v[C.hp] = hp; v[C.look] = 0.8 * (1 - f); v[C.sp] = 0.04; this.sip(1, hp); this.keep('R'); on('R', W * 0.7, 0.05); this.mix('R', 1 - f); v[C.tilt] = -0.75 * f; on('L', W * 0.75); }
+    else if (this.spec.play === 'board') { const u = T * 0.11 % 1, f = smooth(clamp(min((u - 0.55) / 0.08, (0.85 - u) / 0.08))), [q, d] = this.face(-0.03, 0, 0.2); v[C.hp] = 0.2; v[C.sp] = 0.14 + 0.1 * f; on('L', W * 0.5); this.hand('R', 0.02, q, d, 0.8, -1, 0); this.keep('R'); on('R', W * 0.2, 0.07, 0.1); this.mix('R', f); }
   }
   footPitch(b) { return b < 0 ? b * 0.42 : b * 0.3; }
   ground(v) { // lowest sole point of either foot sits on y = 0
@@ -1425,10 +1442,12 @@ export function makeCharacter(spec) {
   root.userData.person = D.H * 0.88; root.userData.eye = D.H * 0.88;
   const put = (j, b, m) => { const k = b.mesh(m); j.add(k); own.push(k); return k; };
   put(body, buildPelvis(D, o, s)); const torsoMesh = put(spine, buildTorso(D, s, o)); put(head, buildHead(D, s, o));
-  const arms = {}, legs = {};
+  const atHem = (h, kn) => abs(min(hem, D.thigh) * sin(h) + max(0, hem - D.thigh) * sin(h - kn)), hemWide = (o.flare ?? (o.skirt ? 1.6 : 1.38)) * 1.12;      // how far a leg is from the middle where the hem is
+  const arms = {}, legs = {}, hem = hemOf(D, o), tucks = []; let tucked = false;
   for (const [k, g] of [['L', 1], ['R', -1]]) {
     const sh = joint(spine, g * D.sw, D.shY, 0), el = joint(sh, 0, -D.up, 0), grip = joint(el, 0, -D.fo, 0), [u, f] = buildArm(D, s, o, k); put(sh, u); put(el, f); arms[k] = { sh, el, grip };
-    const hip = joint(body, g * D.hipX, 0, 0), kn = joint(hip, 0, -D.thigh, 0), an = joint(kn, 0, -D.shin, 0), [t, c, ft] = buildLeg(D, s, o, k); put(hip, t); put(kn, c); put(an, ft); legs[k] = { hip, kn, an };
+    const hip = joint(body, g * D.hipX, 0, 0), kn = joint(hip, 0, -D.thigh, 0), an = joint(kn, 0, -D.shin, 0), [t, c, ft] = buildLeg(D, s, o, k); const T0 = put(hip, t), C0 = put(kn, c); put(an, ft); legs[k] = { hip, kn, an };
+    if (hem) { const at = [[hip, T0, hem, D.thigh], [kn, C0, hem - D.thigh, D.shin]].filter(x => x[2] > 0); for (const [j, full, d, len] of at) { const part = d < len ? below(full, d) : null; if (part) { j.add(part); own.push(part); } tucks.push([full, part]); } }
   }
   const sk = buildSkirt(D, o); let skirt, lap; if (sk) { skirt = put(body, sk[0], CLOTH_MAT); flowing(skirt.geometry, D); skirt.updateMorphTargets(); lap = put(body, sk[1], CLOTH_MAT); lap.visible = false; }
 
@@ -1448,7 +1467,7 @@ export function makeCharacter(spec) {
     if (slot === 'FL' || slot === 'FR') { m.scale.setScalar(D.foot / 0.26); m.position.set(0, -D.ankleH, D.foot * 0.2); legs[slot[1]].an.add(m); }
     else if (slot === 'T') { spine.add(m); const z = D.depth / 2, y = D.shY, A = D.arm; if (id === 'tbook') { m.position.set(0, y - 0.44 * A + 0.02, 0.5 * A); m.rotation.x = 0.75; } else if (id === 'guitar' || id === 'guitarS') { const q = guitarAt(D, id === 'guitarS'); m.position.set(q.x, y + q.y, q.z); m.rotation.set(0, 0, q.a); } else if (id === 'baby') { m.position.set(0.02, y - 0.38 * A, z + 0.13 * D.k); m.rotation.set(0, 0, -0.32); } else if (id === 'bigcam') { m.position.set(D.sw * 0.98 + 0.03, y + 0.075, 0.08); } else if (id === 'pad') { m.position.set(0, y - 0.5 * A + 0.01, 0.54 * A); m.rotation.x = 0.35; } else if (id === 'knitting') { m.position.set(0, y - 0.43 * A, 0.52 * A); m.rotation.x = -0.15; } else if (id === 'paper') { m.position.set(-0.02, max(y - 0.52 * A, D.lr * 1.05 + 0.13) - 0.055, 0.68 * A); m.rotation.x = -0.16; } else if (hold === 'two') { m.position.set(0, y - 0.55 * A, z + 0.2 * D.k); } else m.position.set(0, y - 0.62 * A, z + 0.19 * D.k); }
     else if (hold === 'floor') root.add(m); else { arms[slot].grip.add(m); if (FOLLOW.has(id)) m.rotation.x = PI / 2; else m.userData.level = true; }
-    m.userData.id = id; m.userData.floor = hold === 'floor'; m.userData.slot = slot; props.set(key, m); return m;
+    if (id === 'paper' && slot === 'T') lay(m); m.userData.id = id; m.userData.floor = hold === 'floor'; m.userData.slot = slot; props.set(key, m); return m;
   };
   let extra = null; // blanket or bassinet
   const showExtra = kind => {
@@ -1501,12 +1520,15 @@ export function makeCharacter(spec) {
   }
 
   const crib = { x: 0, y: 0, z: 0, ry: 0 };
+  const lay = p => { if (!rig.desk) return; root.add(p); p.position.set(-0.02, rig.desk.y + 0.004, rig.desk.z + 0.05); p.rotation.set(0, 0.06, 0); };       // the paper lies on the table
   const actor = {
     /** Where a lying baby goes, in this character's local space: set its group.position to x, y, z and rotation.y to ry. Call it after update(); the object is reused. */
     cradle() { const n = nest(D, shown.mode === 'sit'); body.updateMatrix(); spine.updateMatrix(); hv.set(n.x, D.shY + n.y, n.z).applyMatrix4(spine.matrix).applyMatrix4(body.matrix); crib.x = hv.x; crib.y = hv.y; crib.z = hv.z; crib.ry = -PI / 2 + body.rotation.y + spine.rotation.y; return crib; },
     group: root, height: D.H, head, spec: s,
     setPose(name, { gear = true } = {}) { if (!POSES.includes(name)) name = 'idle'; if (name === pose && gear === bigGear && !first) return; bigGear = gear; copyState(from, shown); pose = name; k = first ? 1 : 0; wear(); },
     setExpression(name) { expr = EXPRESSIONS.includes(name) ? name : 'neutral'; rig.mood = expr === 'sad' || expr === 'sick' ? -1 : expr === 'happy' || expr === 'love' ? 1 : 0; },
+    /** The table in front of somebody seated: { y: its top, z: how far away the hands come down }, in this character's space; null: none. */
+    setDesk(d) { rig.desk = d; const p = props.get('paperT'); if (p) lay(p); },
     /** Holds still and looks ahead, as for a photograph. */
     still(on = true) { rig.still = on; manual = on ? 0 : null; },
     say(on) { saying = !!on; rig.say = saying; },
@@ -1531,7 +1553,8 @@ export function makeCharacter(spec) {
         l.hip.rotation.set(-h, g * v[C[q + 't']], g * v[C[q + 'o']], 'XZY'); l.kn.rotation.x = kn;
         l.an.rotation.x = shown.mode === 'feet' ? b - rig.footPitch(b) : shown.mode === 'sit' ? clamp(b, -0.5, 0.5) : v[C[q + 'a']];
       }
-      if (skirt) { const sit = v[C.sit] > 0.5 || (shown.mode === 'free' && pose !== 'crawl'); skirt.visible = !sit; lap.visible = sit; const lie = shown.mode === 'lie'; const sh = o.skirt > 0.5 ? D.shin : 0, m = max(abs(D.thigh * sin(v[C.Lh]) + sh * sin(v[C.Lh] - v[C.Lk])), abs(D.thigh * sin(v[C.Rh]) + sh * sin(v[C.Rh] - v[C.Rk]))); const flow = skirt.morphTargetInfluences; flow[0] = lie ? (o.skirt > 0.3 ? -0.38 : -0.05) : min(0.9, m / (D.depth * 1.1)) * 0.75; if (lie && pose === 'sleep') skirt.visible = false; flow[1] = 0.5 * v[C.Lo]; lap.rotation.x = sit ? PI / 2 - (v[C.Lh] + v[C.Rh]) / 2 : 0; }
+      if (tucks.length) { const on = shown.mode === 'feet' || shown.mode === 'sit' || shown.mode === 'lie' && pose !== 'sleep'; if (on !== tucked) { tucked = on; for (const [full, part] of tucks) { full.visible = !on; if (part) part.visible = on; } } }
+      if (skirt) { const sit = v[C.sit] > 0.5 || (shown.mode === 'free' && pose !== 'crawl'); skirt.visible = !sit; lap.visible = sit; const lie = shown.mode === 'lie'; const sh = o.skirt > 0.5 ? D.shin : 0, m = max(abs(D.thigh * sin(v[C.Lh]) + sh * sin(v[C.Lh] - v[C.Lk])), abs(D.thigh * sin(v[C.Rh]) + sh * sin(v[C.Rh] - v[C.Rk]))); const flow = skirt.morphTargetInfluences; flow[0] = lie ? (o.skirt > 0.3 ? -0.38 : -0.05) : max(min(0.9, m / (D.depth * 1.1)) * 0.75, hem ? min(2.4, (max(atHem(v[C.Lh], v[C.Lk]), atHem(v[C.Rh], v[C.Rk])) * 1.45 + D.lr * 1.75) / (D.depth * 0.5 * hemWide) - 1) : 0); if (lie && pose === 'sleep') skirt.visible = false; flow[1] = 0.5 * v[C.Lo]; lap.rotation.x = sit ? PI / 2 - (v[C.Lh] + v[C.Rh]) / 2 : 0; }
       if (active.length || floorGear.length) {
         body.updateMatrix(); spine.updateMatrix(); arms.L.sh.updateMatrix(); arms.L.el.updateMatrix(); arms.R.sh.updateMatrix(); arms.R.el.updateMatrix();
         for (const p of active) {

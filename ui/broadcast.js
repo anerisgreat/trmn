@@ -13,7 +13,7 @@ const HELP = { scheduleFor, sceneOfEvent, dateOf };
 export function makeBroadcast({ $, store, director, audio, captions, backstage, still, now, resume, hold }) {
   const pickOf = r => a => a[(r() * a.length) | 0]; let run = 0, life = null, crawlN = 0, extra = [], before = null;
   const wait = (s, me) => new Promise((ok, no) => setTimeout(() => me === run ? ok() : no(new Error('stopped')), s * 1000));
-  const seenAll = () => { try { return JSON.parse(store.get('seen')) || {}; } catch { return {}; } }, keyOf = l => `${l.channel.name}|${l.channel.season}`;
+  const seenAll = () => { try { return JSON.parse(store.get('seen')) || {}; } catch { return {}; } }, keyOf = l => `${l.channel.name}|${l.channel.start}`      /* by date: a season that starts over has not been seen */;
 
   // ── The card at the bottom ───────────────────────────────────────────────
   const band = (tab, html, cls = '') => { const b = $('band'); b.className = cls; b.innerHTML = `<div class="tab">${esc(tab)}</div><div class="body">${html}</div>`; b.hidden = false; b.classList.remove('in'); void b.offsetWidth; b.classList.add('in'); };

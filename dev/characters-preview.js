@@ -35,6 +35,7 @@ export default function ({ scene, q }) {
   if (sheet === 'star') for (let i = 0; i < 24; i++) add('seed ' + (seed + i), CH.specForProtagonist({ masterSeed: seed + i, traits: { sex: i % 2 }, day: num('age', 25) * 365.25, state: {}, scene: q.get('scene') || 'idle_home', season: 1 }), { pose: q.get('pose') || 'idle' });
 
   if (sheet === 'motion') { const [p, n] = (q.get('pose') || 'walk').split('>'), s = q.has('arch') ? extra(q.get('arch'), 3) : CH.specForProtagonist({ masterSeed: seed, traits: { sex: num('sex', 1) }, day: num('age', 30) * 365.25, state: {}, scene: q.get('scene') || 'idle_home', season: 1 }); for (let i = 0; i < 12; i++) add(`${p} ${(i * num('dt', 0.1)).toFixed(2)}`, s, { pose: p, to: n, run: i * num('dt', 0.1) }); }
+  if (q.has('skirt')) for (const it of items) { const s = it.spec; s.outfit = { ...s.outfit, top: q.get('top') || 'dress', tc: 0xc7567a, sc: 0xc7567a, bot: 'none', skirt: num('skirt', 0.5), stripe: null, coat: null, prop: null }; if (q.has('legs')) s.outfit.legs = 0x4a4446; }
   const list = items.slice(num('from', 0), num('from', 0) + num('n', 999)), face = q.has('face') || list[0]?.face, pet = list[0]?.pet;
   const cols = num('cols', pet ? 8 : face ? 8 : 12), cw = num('cw', face ? 0.62 : pet ? 1.0 : 1.35), rows = Math.ceil(list.length / cols), rh = num('rh', face ? 0.86 : pet ? 1.7 : 2.35), W = num('w', 1400), H = num('h', Math.round(W * rows * rh / (cols * cw)));
   q.set('h', H); let maxT = 0, maxC = 0; const sizes = new THREE.Vector3(), low = [];
