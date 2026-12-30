@@ -177,7 +177,14 @@ ul.plain small { display: block; opacity: .65; }
 #gate > label { font: 500 clamp(27px, 4.4vw, 44px)/1.15 var(--serif); text-wrap: balance; }
 .ask { display: flex; gap: 10px; width: min(460px, 86vw); } .ask input { flex: 1; min-width: 0; height: 50px; border-radius: 25px; border: 1px solid var(--line); background: rgb(20 21 28 / .85); padding: 0 22px; font-size: 18px; } .ask .btn { height: 50px; border-radius: 25px; padding: 0 24px; font-size: 16px; }
 .ask input::placeholder { color: var(--soft); opacity: 1; } #gate-note { color: var(--butter); } #gate-note:empty { display: none; }
-#recent { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; max-width: 560px; font-size: 14px; color: var(--soft); } #recent:empty { display: none; }
+#recent { width: min(620px, 90vw); font-size: 14px; } #recent h2 { font: 400 14px/1.3 var(--sans); color: var(--soft); margin: 12px 0 8px; }
+#recent ul { list-style: none; padding: 2px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; } #recent .favs { max-height: 22dvh; } #recent .rest { max-height: 20dvh; }
+#recent li { display: flex; align-items: center; height: 38px; max-width: 100%; border-radius: 19px; background: rgb(40 43 56 / .82); } #recent li:hover { background: var(--line); }
+#recent li button { height: 100%; color: var(--soft); flex: none; } #recent li button:hover { color: var(--text); }
+#recent [data-do=go] { color: var(--text); font-weight: 600; padding: 0 4px 0 16px; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#recent [data-do=fav] { width: 30px; display: grid; place-items: center; } #recent [data-do=x] { width: 32px; padding-right: 6px; font-size: 18px; line-height: 1; }
+#recent svg { width: 16px; height: 16px; } #recent svg, #fav svg { fill: none; } #recent [aria-pressed=true], #fav[aria-pressed=true] { color: var(--butter) !important; } #recent [aria-pressed=true] svg, #fav[aria-pressed=true] svg { fill: currentColor; }
+#splash.snow { background: none; text-shadow: 0 1px 8px #000; } #splash.snow { color: var(--text); transition-duration: .25s; }
 @media (max-width: 760px) {
   [data-mode=watch], [data-mode=gate] { height: 100dvh !important; } [data-mode=watch] #stage, [data-mode=gate] #stage { height: 100dvh; }
   #remote { right: 12px; bottom: 14px; } [data-mode=watch] .lower { bottom: 72px; max-width: 90%; } [data-mode=retro] #remote { top: 44px; bottom: auto; }

@@ -97,14 +97,14 @@ const addressOf = l => l.channel ? new URLSearchParams({ name: l.channel.name, .
 let tuning = 0, tuned = false;
 /** `seed`: a number, or { name, season } for a channel. */
 async function tune(seed, { day, slot, live = day == null && slot == null } = {}) {
-  const me = ++tuning; $('splash').classList.remove('gone');
+  const me = ++tuning; $('splash').classList.toggle('snow', !!director.stageNow && !still); $('splash').classList.remove('gone'); $('gate').hidden = true; director.lose();
   await new Promise(r => setTimeout(r, life ? 380 : 30));                  // let the card paint before the heavy work
   const next = typeof seed === 'object' ? await castLife(seed.name, seed.season) : makeLife(seed); if (me !== tuning) return; if (!next) return DEV ? tune(1) : gate('That name has no letters in it. Try another.');
   clearInterval(waiting); waiting = 0;
   // the address follows, so that a reload or a copied address brings back this life (the main channel has none)
   if (tuned) history.replaceState(null, '', onMain ? location.pathname + location.search : '#' + addressOf(next)); tuned = true;
   life = next; dateDay = -1; expose();
-  if (!DEV) { remember(life.channel); setMode('watch'); if (channelAt(life, player.now()).state === 'unborn') return expecting(me); }
+  if (!DEV) { remember(life.channel); setMode('watch'); showFav(); if (channelAt(life, player.now()).state === 'unborn') return expecting(me); }
   player.load(life); timeline.clear();
   document.title = `The ${life.fullName} Show`; $('msg').placeholder = `Say something to ${life.name.first}`; $('msg-label').textContent = `Speak to ${life.name.first}`;
   for (const k of Object.keys(force)) delete force[k];
@@ -115,8 +115,20 @@ async function tune(seed, { day, slot, live = day == null && slot == null } = {}
 }
 
 // ── Channels: one name, one life ───────────────────────────────────────────
-const recents = () => { try { return JSON.parse(store.get('channels')) || []; } catch { return []; } };
-const remember = c => store.set('channels', JSON.stringify([c.name, ...recents().filter(n => n !== c.name)].slice(0, 6)));
+const namesIn = k => { try { return JSON.parse(store.get(k)) || []; } catch { return []; } }, keep = (k, list) => store.set(k, JSON.stringify(list.slice(0, 500)));
+const remember = c => keep('channels', [c.name, ...namesIn('channels').filter(n => n !== c.name)]);
+const isFav = n => namesIn('favorites').includes(n);
+const setFav = (n, on) => { keep('favorites', on ? [...namesIn('favorites').filter(x => x !== n), n] : namesIn('favorites').filter(x => x !== n)); if (!on && !namesIn('channels').includes(n)) remember({ name: n }); };
+const STAR = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6l2.3 4.7 5.1.7-3.7 3.6.9 5.1L10 14.3l-4.6 2.4.9-5.1L2.6 8l5.1-.7z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+function showFav() { const on = !!life?.channel && isFav(life.channel.name); $('fav').setAttribute('aria-pressed', on); $('fav').title = on ? 'Remove from favorites' : 'Add to favorites'; $('fav').setAttribute('aria-label', $('fav').title); }
+/** The lists under the question: favorites first, then everything else that was watched, the latest first. */
+function lists() {
+  const fav = namesIn('favorites'), rest = namesIn('channels').filter(n => !fav.includes(n)), y = $('recent').querySelector('.rest')?.scrollTop || 0;
+  const chip = (n, on) => `<li data-name="${esc(n)}"><button type="button" data-do="go">${esc(n)}</button><button type="button" data-do="fav" aria-pressed="${on}" aria-label="${on ? 'Remove' : 'Add'} ${esc(n)} ${on ? 'from' : 'to'} favorites">${STAR}</button><button type="button" data-do="x" aria-label="Remove ${esc(n)} from the list">×</button></li>`;
+  const part = (title, list, cls, on) => list.length ? `<h2>${title}</h2><ul class="${cls}">${list.map(n => chip(n, on)).join('')}</ul>` : '';
+  $('recent').innerHTML = part('Favorites', fav, 'favs', true) + part('Watched before', rest, 'rest', false); $('recent').hidden = !fav.length && !rest.length;
+  const r = $('recent').querySelector('.rest'); if (r) r.scrollTop = y;
+}
 const channelHash = (name, season) => '#' + new URLSearchParams({ name, ...(season && +season !== latest() && { season }) });
 const leave = () => { if (location.hash) location.hash = ''; else gate(); };
 /** Sound is on unless the viewer has turned it off; browsers want a click or a key first, which the gate has had. */
@@ -128,12 +140,18 @@ function gate(note = '') {
   tuning++; clearInterval(waiting); waiting = 0; player.life = null; setMode('gate'); openTab(tab); $('ending').hidden = true; app.classList.remove('ended'); document.title = 'trmn';
   backstage ||= makeLife(1); life = null; audio.toggle(false, true); $('mute').setAttribute('aria-pressed', false); director.frozen = false; director.calm = true;
   director.show({ life: backstage, day: 12000, slot: 60, entry: { sceneId: 'final_control_room', location: 'show/control_room', pose: 'idle', cast: ['extra:director_man', 'extra:camera_operator'], absent: true, slot: 60, duration: 4 }, hour: 21, tone: 0 }, { instant: !director.stageNow });
-  $('gate-note').textContent = note; $('name').value = ''; const list = recents();
-  $('recent').innerHTML = list.length ? `<span>Watched before</span>${list.map(n => `<button type="button" class="btn" data-name="${esc(n)}">${esc(n)}</button>`).join('')}` : '';
+  $('gate-note').textContent = note; $('name').value = ''; lists();
   $('splash').classList.add('gone'); if (matchMedia('(hover: hover)').matches) $('name').focus();
 }
 $('gate').addEventListener('submit', e => { e.preventDefault(); const name = $('name').value.trim(); if (!name) return $('name').focus(); const h = channelHash(name); if (location.hash === h) route(); else location.hash = h; });
-$('recent').onclick = e => { const n = e.target.dataset.name; if (n) location.hash = channelHash(n); };
+$('recent').onclick = e => {
+  const b = e.target.closest('button'), li = b?.closest('li'); if (!b) return; const n = li.dataset.name, act = b.dataset.do;
+  if (act === 'go') { const h = channelHash(n); if (location.hash === h) route(); else location.hash = h; return; }
+  const near = (li.nextElementSibling || li.previousElementSibling)?.dataset.name;
+  if (act === 'fav') setFav(n, !isFav(n)); else for (const k of ['favorites', 'channels']) keep(k, namesIn(k).filter(x => x !== n));
+  lists(); const to = [...$('recent').querySelectorAll('li')].find(l => l.dataset.name === (act === 'fav' ? n : near)); (to?.querySelector(`[data-do=${act}]`) || $('name')).focus({ preventScroll: true });
+};
+$('fav').onclick = () => { const n = life?.channel?.name; if (n) { setFav(n, !isFav(n)); showFav(); } };
 $('switch').onclick = leave; $('mute').onclick = () => sound();
 /** Nobody is born yet: an empty room, and the date. */
 let waiting = 0;

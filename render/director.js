@@ -188,12 +188,14 @@ export class Director {
   /** Ask for a scene. The one on air stays while the next is built in small slices, then they change in the dark. */
   show(desc, { instant = false } = {}) {
     const late = this.work && ++this.dropped > 2;          // scenes that change faster than they can be built
-    this._abandon(); this.fadeTo = 1;
+    this._abandon(); if (!this.lost) this.fadeTo = 1;
     const gen = this._build(desc);
     if (instant || late || !this.stageNow) { this.dropped = 0; try { let x; do x = gen.next(); while (!x.done); this._commit(x.value); } catch (e) { this._failed(desc, e); } return; }
     this.work = { gen, desc, ready: null };
   }
-  _failed(desc, e) { console.error('[director] staging failed', desc.entry?.location, e); this._abandon(); this.fade = 0; this.fadeTo = 1; this.wake = 1.4; }
+  _failed(desc, e) { console.error('[director] staging failed', desc.entry?.location, e); this._abandon(); this.lost = false; this.fade = 0; this.fadeTo = 1; this.wake = 1.4; }
+  /** Nothing but static until the next stage is up: the viewer changes the channel. */
+  lose() { this.lost = true; this.fadeTo = 0; }
   _abandon() { this.work = null; if (this.half) { this._strike(this.half); this.half = null; } }
   /** Build for a few milliseconds; when everything stands, let the shaders compile, then fade. */
   _slice() {
@@ -214,7 +216,7 @@ export class Director {
       l.intensity = (s.intensity ?? 6) * (s.always ? 1 : 0.22 + 0.78 * (1 - st.light.day));
     });
     this.camI = 0; this.camT = 0; this.camLen = 7 + st.rng() * 3; this.camRng = st.rng;
-    this.fade = 0; this.fadeTo = 1; this.wake = 1.4; this.dropped = 0;
+    this.lost = false; this.fade = 0; this.fadeTo = 1; this.wake = 1.4; this.dropped = 0; this.blip = 0;
     this._applyCamera(0, true); this.onStage(this.info());
   }
   _strike(s) {
@@ -489,7 +491,7 @@ export class Director {
   cut(n = 1) {
     const s = this.stageNow; if (!s) return;
     this.camI = (this.camI + n + s.cams.length) % s.cams.length; this.camT = 0; this.camLen = (8 + (this.camRng?.() ?? 0.5) * 6) * (this.calm ? 2.5 : 1);
-    this._applyCamera(0, true); this.dirty = true;
+    this._applyCamera(0, true); this.dirty = true; if (!this.still) this.blip = 1;       // a crackle between two cameras
   }
   _applyCamera(dt, announce) {
     const s = this.stageNow; if (!s) return; const c = s.cams[this.camI], cam = this.camera;
@@ -512,10 +514,12 @@ export class Director {
   frame(dt) {
     dt = Math.min(dt, 0.1);
     if (this.fade !== this.fadeTo) {
-      const v = dt / (this.fadeTo ? 0.55 : 0.32); this.fade += Math.sign(this.fadeTo - this.fade) * Math.min(v, Math.abs(this.fadeTo - this.fade)); this.dirty = true;
+      const v = dt / (this.still ? (this.fadeTo ? 0.55 : 0.32) : this.fadeTo ? 0.42 : 0.2); this.fade += Math.sign(this.fadeTo - this.fade) * Math.min(v, Math.abs(this.fadeTo - this.fade)); this.dirty = true;
     }
     this._slice();
     if (this.fade <= 0.001 && this.work?.ready) this._commit(this.work.ready);
+    if (this.blip > 0) { this.blip = Math.max(0, this.blip - dt / 0.26); this.dirty = true; }
+    if (this.fade < 1 && !this.still) { this.snow = (this.snow || 0) + dt; this.dirty = true; }
     const moving = !this.frozen || this.wake > 0;
     if (!moving && !this.dirty) return false;
     this.wake = Math.max(0, (this.wake || 0) - dt); this.dirty = false;
@@ -532,7 +536,8 @@ export class Director {
       this._applyCamera(dt);
       this.sky.update(this.still ? 0 : this.t, this.camera);
     } else this._applyCamera(0);
-    this.post.uniforms.uTime.value = this.t; this.post.uniforms.uFade.value = this.fade * this.fade * (3 - 2 * this.fade);
+    const U = this.post.uniforms; U.uTime.value = this.t + (this.snow || 0);
+    if (this.still) U.uFade.value = this.fade * this.fade * (3 - 2 * this.fade); else { U.uFade.value = 1; U.uStatic.value = Math.max(1 - this.fade, this.blip || 0); }
     this.renderer.info.reset(); this.post.render(this.scene, this.camera);
     this._pace(dt); return true;
   }

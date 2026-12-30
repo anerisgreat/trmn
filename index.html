@@ -47,6 +47,7 @@
         </div>
         <div id="remote">
           <label id="season-pick" hidden><span class="sr">Season</span><select id="season"></select></label>
+          <button id="fav" class="icon" aria-pressed="false" aria-label="Add to favorites" title="Add to favorites"><svg viewBox="0 0 20 20"><path d="M10 2.6l2.3 4.7 5.1.7-3.7 3.6.9 5.1L10 14.3l-4.6 2.4.9-5.1L2.6 8l5.1-.7z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
           <button id="mute" class="icon" aria-pressed="false" aria-label="Sound on" title="Sound on or off (M)"><svg viewBox="0 0 20 20"><path d="M3 7.5h3.2L11 3.5v13l-4.8-4H3z"/><path class="s-on" d="M13 6.2a5 5 0 0 1 0 7.6M15 3.8a8.4 8.4 0 0 1 0 12.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="s-off" d="M13.2 8l4 4M17.2 8l-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
           <button id="switch" class="btn">Switch channel</button>
         </div>
@@ -54,7 +55,7 @@
           <label for="name">Whose channel do you want to watch?</label>
           <div class="ask"><input id="name" type="text" maxlength="60" placeholder="Type a name" spellcheck="false" autocapitalize="words" enterkeyhint="go" aria-describedby="gate-note"><button class="btn primary">Watch</button></div>
           <p id="gate-note" aria-live="polite"></p>
-          <div id="recent"></div>
+          <div id="recent" hidden></div>
         </form>
         <div id="splash"><p>Tuning in</p></div>
         <div id="ending" hidden role="dialog" aria-modal="false" aria-labelledby="end-name"></div>

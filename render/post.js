@@ -30,6 +30,9 @@ void main(){
     float soft = lens == 4 ? .05 : .02; m = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, e); rim = smoothstep(.72, 1.0, e) * m;
     uv = .5 + d * (1.0 - bulge * (.25 - min(dot(q, q), .5)) * 1.1);
   }
+  // Lost signal: the lines tear sideways before the snow covers them.
+  float tick = floor(uTime * 24.0), line = floor(vUv.y * 90.0);
+  uv.x += (hash(vec2(line, tick)) - .5) * .22 * uStatic * uStatic + sin(vUv.y * 9.0 + tick) * .012 * uStatic;
   vec3 c = texture2D(tScene, uv).rgb;
 #ifdef BLOOM
   vec3 b = vec3(0.0); vec2 o = 6.0 * uPx / uRes;
@@ -54,7 +57,11 @@ void main(){
   vec2 px = floor(gl_FragCoord.xy / uPx);
   c += (hash(px + floor(uTime * 12.0) * 17.0) - .5) * uGrain;
   float n = 40.0; c = floor(c * n + bayer(px)) / n;
-  c = mix(c, vec3(hash(px * .5 + uTime * 61.0)) * .22, uStatic);
+  if (uStatic > 0.0) {
+    vec2 g = floor(gl_FragCoord.xy / max(2.0, uRes.y / 300.0)); float snow = hash(vec2(floor(g.x * .6), g.y) + tick * 37.0);
+    float roll = .75 + .25 * sin(vUv.y * 5.0 + uTime * 9.0), bar = step(.93, hash(vec2(floor(vUv.y * 22.0), tick + 5.0)));
+    c = mix(c, vec3(.50, .51, .55) * snow * snow * roll + bar * .10 * snow, smoothstep(0.0, .75, uStatic));
+  }
   gl_FragColor = vec4(c * uFade, 1.0);
 }`;
 
