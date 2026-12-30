@@ -347,7 +347,7 @@ const FIRST = new Set(['first_word', 'first_job', 'promotion', 'gain_friend', 'n
 const list = (a, and = 'and') => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} ${and} ${a.at(-1)}`);
 const relation = p => {
   const r = p.role.replace(/_\d+$/, '').replace(/^(maternal|paternal)_/, '');
-  return { child: ['daughter', 'son'], sibling: ['sister', 'brother'], grandchild: ['granddaughter', 'grandson'] }[r]?.[p.sex] ?? r;
+  return { child: ['daughter', 'son'], sibling: ['sister', 'brother'], grandchild: ['granddaughter', 'grandson'], great_grandchild: ['great-granddaughter', 'great-grandson'], spouse: ['wife', 'husband'] }[r]?.[p.sex] ?? r;
 };
 const MOVES = ['The scenery looks oddly familiar.', 'New street, same extras.', 'The boxes stay taped for a month.', 'The sky is the same blue as before.', 'A neighbour waves on cue.'];
 

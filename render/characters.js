@@ -72,6 +72,10 @@ const _e = new THREE.Euler(), _q = new THREE.Quaternion();
 function xf({ x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1 }) {
   return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), new THREE.Vector3(s, s, s));
 }
+/** How different two colours look: 0 the same, about 1.7 black and white. */
+const far = (a, b) => a == null || b == null ? 9 : Math.hypot((a >> 16 & 255) - (b >> 16 & 255), (a >> 8 & 255) - (b >> 8 & 255), (a & 255) - (b & 255)) / 255;
+/** Orange to tan: paler, it is the colour of bare skin. */
+const peach = hex => { const h = new THREE.Color(hex).getHSL({}); return h.h > 0.02 && h.h < 0.14 && h.s > 0.2; };
 const ringAt = (R, y) => { if (y <= R[0].y) return R[0]; for (let i = 1; i < R.length; i++) if (y <= R[i].y) { const a = R[i - 1], b = R[i], k = (y - a.y) / (b.y - a.y || 1); return { y, w: lerp(a.w, b.w, k), d: lerp(a.d, b.d, k), z: lerp(a.z || 0, b.z || 0, k), c: lerp(a.c ?? 0.26, b.c ?? 0.26, k) }; } return R[R.length - 1]; };
 /** A strip that hugs the front (side 1) or back (-1) of a loft between two heights. */
 function panel(b, R, y0, y1, w0, w1, color, { out = 0.008, side = 1, x = 0, x1 = x } = {}) {
@@ -232,8 +236,8 @@ const WORK = {
   shopkeeper: r => ({ top: 'shirt', tc: 0xe2d3b4, sleeve: 0.5, bot: 'pants', bc: 0x5d5344, shoe: 0x4a352b, apron: 0x9a5548, acc: ['nametag'], prop: 'crate' }),
   police: () => ({ top: 'uniform', tc: 0x34476a, sleeve: 1, bot: 'pants', bc: 0x263149, shoe: 0x1f1d20, hat: 'police', hc: 0x263149, acc: ['tie', 'badge', 'belt'], tie: 0x1f2738, prop: 'radio' }),
   firefighter: () => ({ top: 'turnout', tc: 0xc89a48, sleeve: 1, bot: 'pants', bc: 0xc89a48, shoe: 0x2a2a2c, hat: 'firehat', hc: 0xc0392f, acc: [], glove: 0x33302f, prop: 'axe' }),
-  judge: () => ({ top: 'robe', tc: 0x25232b, sleeve: 1, wide: true, bot: 'none', skirt: 0.93, sc: 0x25232b, shoe: 0x1f1d20, acc: ['jabot'], hat: 'wig', hc: 0xece6d8, prop: 'gavel' }),
-  priest: () => ({ top: 'robe', tc: 0xf1ead9, sleeve: 1, wide: true, bot: 'none', skirt: 0.93, sc: 0xf1ead9, shoe: 0x2a2422, acc: ['stole'], stole: 0x7d5a96, prop: 'openbook' }),
+  judge: () => ({ top: 'robe', tc: 0x25232b, sleeve: 1, wide: true, bot: 'pants', bc: 0x25232b, skirt: 0.93, sc: 0x25232b, shoe: 0x1f1d20, acc: ['jabot'], hat: 'wig', hc: 0xece6d8, prop: 'gavel' }),
+  priest: () => ({ top: 'robe', tc: 0xf1ead9, sleeve: 1, wide: true, bot: 'pants', bc: 0xf1ead9, skirt: 0.93, sc: 0xf1ead9, shoe: 0x2a2422, acc: ['stole'], stole: 0x7d5a96, prop: 'openbook' }),
   musician: () => ({ top: 'jacket', tc: 0x7a3440, under: 0x2b2a30, sleeve: 1, bot: 'pants', bc: 0x2f313c, shoe: 0x5b4232, hat: 'fedora', hc: 0x33302f, acc: ['guitarcase'], prop: 'mic' }),
   dj: () => ({ top: 'hoodie', tc: 0x3a3550, stripe: 0xff7d9c, sleeve: 1, bot: 'pants', bc: 0x26262e, shoe: 0xff7d9c, hat: 'headphones', hc: 0xff7d9c, acc: ['necklace'], glasses: 'shades', prop: 'record' }),
   artist: () => ({ top: 'smock', tc: 0xd9cdb8, sleeve: 1, bot: 'none', skirt: 0.35, sc: 0xd9cdb8, legs: 0x4d5a72, shoe: 0x6f4e37, hat: 'beret', hc: 0xb1483d, acc: ['paintspots'], prop: 'palette' }),
@@ -288,6 +292,8 @@ const WORK = {
   street_performer: () => ({ top: 'tee', tc: PAL.white, breton: 0x2b2a35, sleeve: 1, bot: 'pants', bc: 0x2b2a35, shoe: 0xf7f3ea, hat: 'bowler', hc: 0x2b2a35, glove: PAL.white, acc: ['suspenders', 'buttonhole'], susp: 0xc0392f, mime: true, prop: 'accordion' }),
   cowboy: () => ({ top: 'vest', tc: 0x7a5538, under: 0xb0564a, sleeve: 1, bot: 'pants', bc: 0x5b7ba0, shoe: 0x6a4630, boot: 0x6a4630, hat: 'cowboy', hc: 0xb08357, acc: ['neckerchief', 'belt'], tie: 0xd8452f, beardM: 'handlebar', prop: 'lasso' }),
   surfer: r => ({ top: 'wetsuit', tc: 0x2b3444, stripe: p1(r, [0x2bb0a0, 0xe2553d, 0xeaa62b]), sleeve: 0.6, bot: 'pants', bc: 0x2b3444, shoe: null, acc: [], hairF: 'long', hairM: 'shaggy', hairC: 0xe0b366, prop: 'surfboard' }),
+  host1: () => ({ top: 'blazer', tc: 0xb4553f, under: 0xf4efe6, sleeve: 1, bot: 'pants', bc: 0x3a3840, shoe: 0x231f20, acc: ['necklace'] }),
+  host2: () => ({ ...SUIT(0x2f5a5e, 0xf3d58a), prop: null }),
   director_man: () => ({ top: 'blazer', tc: 0x2f2d35, under: 0x26242a, turtle: true, sleeve: 1, bot: 'pants', bc: 0x3a3840, shoe: 0x231f20, hat: 'dirberet', hc: 0x26242a, acc: ['scarf', 'whitehair'], scarf: 0xb34b40, glasses: 'round', beardM: 'goatee', prop: 'megaphone' }),
 };
 // Hobbies and stages: outfits that no archetype has.
@@ -299,11 +305,11 @@ const PLAYS = {
   biker: (r, f, c) => ({ top: 'jacket', jk: 'leather', tc: 0x2a2729, under: c ?? 0x8a3f38, sleeve: 1, bot: 'pants', bc: 0x3b3c44, shoe: 0x231f20, boot: 0x231f20, glove: 0x231f20, acc: ['chain'], hat: 'helmet', hc: c ?? 0xb0453a }),
 };
 const SPECIAL = {
-  pyjama: (r, f, c) => ({ top: 'pyjama', tc: c ? mixHex(c, 0xffffff, 0.35) : 0xa9bfd0, stripe: PAL.white, sleeve: 1, bot: 'pants', bc: c ? mixHex(c, 0xffffff, 0.35) : 0xa9bfd0, shoe: null, slipper: c ?? 0xc97b5a, acc: [] }),
+  pyjama: (r, f, c0, c = c0 != null && peach(c0) ? 0x6f93b8 : c0) => ({ top: 'pyjama', tc: c ? mixHex(c, 0xffffff, 0.35) : 0xa9bfd0, stripe: PAL.white, sleeve: 1, bot: 'pants', bc: c ? mixHex(c, 0xffffff, 0.35) : 0xa9bfd0, shoe: null, slipper: c ?? 0xc97b5a, acc: [] }),
   towel: (r, f, c) => ({ top: 'bathrobe', tc: PAL.white, stripe: c ?? 0x9cc9dd, sleeve: 1, bot: 'none', skirt: 0.55, sc: PAL.white, shoe: null, slipper: c ?? 0x9cc9dd, acc: [] }),
   swim: (r, f, c) => ({ top: f ? 'onepiece' : 'tank', tc: c ?? 0x4f9fb0, sleeve: 0, bot: 'shorts', bc: c ? mixHex(c, 0x23252e, 0.3) : 0x5b7fa6, shoe: null, acc: [] }),
   patient: (r, f, c) => ({ top: 'patient', tc: 0xc3dbe2, stripe: 0x8fb6c4, sleeve: 0.5, bot: 'none', skirt: 0.55, sc: 0xc3dbe2, shoe: null, slipper: c ?? 0xc3dbe2, acc: ['wristband'] }),
-  graduate: (r, f, c) => ({ top: 'robe', tc: 0x2b3148, sleeve: 1, wide: true, bot: 'none', skirt: 0.8, sc: 0x2b3148, shoe: 0x2a2422, hat: 'mortar', hc: 0x2b3148, acc: ['stole'], stole: c ?? PAL.mustard, prop: 'scroll' }),
+  graduate: (r, f, c) => ({ top: 'robe', tc: 0x2b3148, sleeve: 1, wide: true, bot: 'pants', bc: 0x2b3148, skirt: 0.8, sc: 0x2b3148, shoe: 0x2a2422, hat: 'mortar', hc: 0x2b3148, acc: ['stole'], stole: c ?? PAL.mustard, prop: 'scroll' }),
   sport: (r, f, c) => ({ top: f ? 'tank' : 'tee', tc: c ?? 0x7f93a6, sleeve: f ? 0 : 0.4, bot: 'shorts', bc: 0x3a3d4c, legs: f ? 0x3a3d4c : null, shoe: PAL.white, hat: 'headband', hc: c ?? PAL.white, acc: [] }),
   party: (r, f, c) => ({ hat: 'party', hc: c ?? 0x7d5a96 }),
   inmate: () => ({ top: 'pyjama', tc: 0xe08a45, sleeve: 0.5, bot: 'pants', bc: 0xe08a45, shoe: PAL.white, acc: [] }),
@@ -431,7 +437,7 @@ function baseSpec(g, r, { age, sex, seed, accent = null, state = null, had = nul
   const dyed = age > 14 && age < 40 && st.taste === 'edgy' && noise(seed, 90 + era) < 0.45 ? DYES[floor(N(91) * 5)] : age > 68 && fem && N(92) < 0.12 ? 0xc9b9d8 : fem && age > 42 && age < 66 && N(93) < 0.45 ? hc : null;
   const s = {
     seed: seed | 0, age, sex, genes: g, style: st, skin: skinHex(g.tone), eye: g.tone < 0.35 && N(94) < 0.12 ? 0x9a7a3a : EYES[g.eye],
-    hair: { style: hairFor(g, seed, age, fem), color: dyed ?? mixHex(hc, 0xdad5cb, grey * grey * 0.4 + grey * 0.55), temple: dyed ?? mixHex(hc, 0xdad5cb, clamp((age - greyStart + 7) / 20) * 0.92) }, baseHair: hc, grey,
+    hair: { style: hairFor(g, seed, age, fem), color: dyed ?? mixHex(hc, 0xdad5cb, grey * grey * 0.4 + grey * 0.55), temple: mixHex(hc, 0xdad5cb, clamp((age - greyStart + 7) / 20) * 0.92) }, baseHair: hc, grey,
     beard: !fem && age > 21 && N(95) < 0.42 ? (a => a[floor(noise(seed, 96 + floor(age / 12)) * a.length)])(age > 55 ? ['full', 'moustache', 'full', 'long', 'chops', 'goatee'] : ['stubble', 'full', 'moustache', 'goatee', 'stubble', 'handlebar', 'chops']) : null,
     glasses: N(97) < (age > 45 ? 0.5 : age > 7 ? 0.16 : 0) ? (a => a[floor(N(98) * a.length)])(age > 58 ? ['round', 'square', 'halfmoon', 'browline'] : fem ? ['round', 'square', 'cateye'] : ['round', 'square', 'browline', 'aviator']) : null,
     build: clamp(g.build * 0.8 + 0.1 + (N(99) - 0.5) * 0.24 + (age > 35 && age < 75 ? 0.12 : 0)), frame: [lerp(0.93, 1.09, N(100)), lerp(0.93, 1.1, N(101))], cane: age >= 80 || (age > 74 && g.build > 0.6),
@@ -474,6 +480,9 @@ export function specForProtagonist({ masterSeed = 1, traits = {}, day = 0, state
   if (o.glasses && o.glasses !== 'goggles') s.glasses = o.glasses;
   if (o.shoe != null && !o.boot) o.shoe = accent; if (o.top === 'gown' && o.tc !== accent) o.stripe = accent;
   if (o.tie != null && !/bride|judge/.test(o.top)) o.tie = accent;
+  // Nothing that looks like bare skin from across the room.
+  if (/pyjama|sweater|tee|cardigan|longsleeve|suit/.test(o.top) && far(o.tc, s.skin) < 0.24) { const c = [0x6f93b8, 0x5f8f8a, 0x8a6b9e][seed % 3 >>> 0] ?? 0x6f93b8; if (o.bc === o.tc) o.bc = c; o.tc = c; }
+  if (o.bot === 'pants' && far(o.bc, s.skin) < 0.16) o.bc = 0x4f5a6b;
   if (o.tc !== accent && o.sc !== accent && o.under !== accent && A >= 1.6 && o.tie == null && o.stole == null && !o.acc.includes('scarf') && !/gown|swim|onepiece|tank|pyjama|bathrobe|patient|wetsuit|none/.test(o.top)) { o.acc = [...o.acc, 'neckerchief']; o.tie = accent; }
   if (state.health < 25 && A > 60) s.cane = true;
   if (state.wealthLevel < 12 && A > 5) o.patch = true;
@@ -505,8 +514,8 @@ const UNDRESSED = new Set(['swimmer', 'beachgoer', 'surfer', 'lifeguard', 'bride
 /** wear (optional): the same weather and place fields as for the others, so that passers-by dress for the day. */
 export function specForExtra(archetype = 'adult', rng = makeRng(1, 1), wear = null) {
   const r = rng, seed = floor(r() * 2 ** 31), g = rawGenes(seed);
-  const [lo, hi] = { baby: [0.35, 0.9], toddler: [1.6, 3], child: [5, 11], teen: [14, 17.9], elder: [70, 88], student: [15, 22], athlete: [20, 30], punk: [18, 30], goth: [17, 28], gamer: [16, 28], judge: [55, 70], director_man: [58, 66], executive: [42, 60], priest: [48, 70], librarian: [40, 64], bride: [24, 34], groom: [24, 36], lifeguard: [20, 30], hippie: [24, 50], knitter: [58, 82], fisherman: [42, 68], swimmer: [18, 40], dancer: [18, 32], surfer: [18, 34], skier: [18, 48], influencer: [19, 29], delivery_rider: [19, 34], soldier: [20, 38], climber: [20, 42], cyclist: [22, 55], monk: [30, 70], barber: [30, 58] }[archetype] || [24, 58];
-  const age = lerp(lo, hi, r()), sex = archetype === 'bride' ? 0 : archetype === 'groom' || archetype === 'director_man' ? 1 : r() < 0.5 ? 0 : 1;
+  const [lo, hi] = { baby: [0.35, 0.9], toddler: [1.6, 3], child: [5, 11], teen: [14, 17.9], elder: [70, 88], student: [15, 22], athlete: [20, 30], punk: [18, 30], goth: [17, 28], gamer: [16, 28], judge: [55, 70], director_man: [58, 66], host1: [46, 47], host2: [62, 63], executive: [42, 60], priest: [48, 70], librarian: [40, 64], bride: [24, 34], groom: [24, 36], lifeguard: [20, 30], hippie: [24, 50], knitter: [58, 82], fisherman: [42, 68], swimmer: [18, 40], dancer: [18, 32], surfer: [18, 34], skier: [18, 48], influencer: [19, 29], delivery_rider: [19, 34], soldier: [20, 38], climber: [20, 42], cyclist: [22, 55], monk: [30, 70], barber: [30, 58] }[archetype] || [24, 58];
+  const age = lerp(lo, hi, r()), sex = archetype === 'bride' || archetype === 'host1' ? 0 : ['groom', 'director_man', 'host2'].includes(archetype) ? 1 : r() < 0.5 ? 0 : 1;
   const s = baseSpec(g, r, { age, sex, seed });
   s.archetype = archetype;
   s.outfit = WORK[archetype] ? WORK[archetype](r, !sex) : casual(r, age, !sex, { season: wear?.season ?? 1, hi: wear?.hi, st: s.style, wealth: 15 + noise(seed, 121) * 80, hobby: HOBBIES[floor(noise(seed, 122) * HOBBIES.length)] });
@@ -704,6 +713,13 @@ function buildPelvis(D, o, s) {
   return b;
 }
 
+/** The hem swings with the legs and the waist stays where the torso ends: two morphs, deeper and wider. */
+function flowing(geo, D) {
+  const p = geo.attributes.position, n = p.count, deep = new Float32Array(n * 3), wide = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const t = clamp(-p.getY(i) / (D.leg * 0.3)), k = t * (2 - t); deep[i * 3 + 2] = p.getZ(i) * k; wide[i * 3] = p.getX(i) * k; }
+  geo.morphTargetsRelative = true; geo.morphAttributes.position = [new THREE.BufferAttribute(deep, 3), new THREE.BufferAttribute(wide, 3)];
+}
+
 /** Skirts, robes and coat tails: [standing cone, seated lap]. */
 function buildSkirt(D, o) {
   const list = [];
@@ -808,7 +824,9 @@ function glasses(b, D, s) {
       const n = k === 'square' || k === 'browline' ? 4 : 8, sq = n === 4, R = r * (sq ? 1.32 : 1.12), t = gold ? 0.011 : 0.011 + 0.004 * D.k, off = sq ? PI / 4 : PI / 8; if (k === 'browline') b.box(r * 2.2, r * 0.42, 0.018, 0x3a2a25, x * gx, y + r * 0.7, z); if (k === 'cateye') b.loft([{ y: 0, w: r * 0.5, d: 0.014 }, { y: r * 0.55, w: r * 0.16, d: 0.014, x: x * r * 0.24 }], col, { x: x * (gx + r * 1.0), y: y + r * 0.5, z });
       for (let i = 0; i < n; i++) { const a = off + i * 2 * PI / n, e = off + (i + 1) * 2 * PI / n; b.add(beam([x * gx + cos(a) * R, y + sin(a) * R, z], [x * gx + cos(e) * R, y + sin(e) * R, z], t, col)); }
     }
-    b.box(0.012, 0.014, d * 0.5, col, x * w * 0.505, y + r * 0.4, d * 0.26);
+    // the arms start where this frame ends, go round the corner of the face, then back to the ear
+    const ex = x * (gx + r * ({ goggles: 1.05, halfmoon: 1, square: 0.93, browline: 1.08 }[k] ?? (dark || k === 'roundtint' ? 1.06 : 1.04))), ey = y + (k === 'halfmoon' ? -r * 0.45 : k === 'browline' ? r * 0.7 : dark ? r * 0.5 : r * 0.35), hx = x * w * 0.525, m = k === 'halfmoon' ? 0xc9a24a : col;
+    b.add(beam([ex, ey, z], [hx, y + r * 0.4, d * 0.46], 0.013, m)).add(beam([hx, y + r * 0.4, d * 0.46], [hx, y + r * 0.35, -d * 0.02], 0.013, m));
   }
   b.box(w * 0.12, 0.013, 0.014, col, 0, y + r * 0.25, z);
 }
@@ -825,7 +843,7 @@ function beard(b, D, s, ring) {
 }
 
 function hair(b, D, s, o, ring) {
-  const { headH: h, headW: w, headD: d } = D, c = s.hair.color, c2 = tint(c, 0.035), st = s.hair.style, hatted = HATCAP.has(o.hat), covered = hatted && !PERCHED.has(o.hat); // under a hat hair is trimmed to fit, never gone
+  const { headH: h, headW: w, headD: d } = D, c = HATCAP.has(o.hat) && s.hair.temple != null ? s.hair.temple : s.hair.color, c2 = tint(c, 0.035), st = s.hair.style, hatted = HATCAP.has(o.hat), covered = hatted && !PERCHED.has(o.hat); // under a hat hair is trimmed to fit, never gone
   if (WRAPPED.has(o.hat)) return; const ct = s.hair.temple ?? c;
   // building blocks
   const cap = (y0 = 0.78, top = 1.1, k = 1.09) => { if (hatted) top = covered ? 1.02 : 1.05; b.loft([ring(y0, k, 0.53, 0.58), ring(min(0.95, top - 0.06), k * 0.96, 0.49, 0.54, 0.24), ring(top, k * 0.62, 0.28, 0.34, 0.3)], c); };
@@ -1005,7 +1023,7 @@ const PROPS = {
   notepad: [null, () => at(group(box(0.16, 0.012, 0.21, 0x4f8f8f, 0, 0, 0), box(0.145, 0.014, 0.19, PAL.white, 0, 0.004, -0.004), box(0.1, 0.004, 0.008, 0x55606e, 0, 0.018, 0.05), box(0.08, 0.004, 0.008, 0x55606e, -0.01, 0.018, 0.02)), -0.02, 0.02, 0.05)],
   pen: [null, () => group(beam([0, -0.05, 0.03], [0, 0.09, -0.04], 0.012, 0x34476a), beam([0, -0.065, 0.0375], [0, -0.05, 0.03], 0.008, PAL.mustard))],
   trowel: [null, () => group(beam([0, 0, -0.05], [0, 0, 0.07], 0.028, 0xc0392f), beam([0, 0, 0.07], [0, -0.01, 0.12], 0.014, PAL.steel), box(0.07, 0.012, 0.13, PAL.steel, 0, -0.02, 0.18))],
-  rod: [null, () => group(beam([0, -0.22, -0.2], [0, 0.12, 0.12], 0.026, 0x6a4630), beam([0, 0.12, 0.12], [0, 0.95, 0.95], 0.014, 0x3a3b42), beam([0, 0.95, 0.95], [0, 1.4, 1.5], 0.009, 0x55606e), cyl(0.04, 0.04, 0.035, PAL.steel, 0.03, -0.02, 0.0, 7), beam([0, 1.4, 1.5], [0, -0.95, 2.05], 0.005, PAL.white), ball(0.032, 0xe2452f, 0, -0.95, 2.05, 0))],
+  rod: [null, () => group(beam([0, -0.22, -0.2], [0, 0.12, 0.12], 0.026, 0x6a4630), beam([0, 0.12, 0.12], [0, 0.95, 0.95], 0.014, 0x3a3b42), beam([0, 0.95, 0.95], [0, 1.4, 1.5], 0.009, 0x55606e), cyl(0.04, 0.04, 0.035, PAL.steel, 0.03, -0.02, 0.0, 7))],
   skipole: [null, () => group(beam([0, 0.06, 0.02], [0, -0.72, -0.5], 0.018, 0x4a4c55), box(0.032, 0.11, 0.032, 0x26262c, 0, -0.02, 0), cyl(0.05, 0.05, 0.01, 0x26262c, 0, -0.64, -0.44, 7))],
   ski: ['foot', () => group(box(0.085, 0.02, 1.34, 0xe2553d, 0, -0.02, 0.06), beam([0, -0.012, 0.72], [0, 0.07, 0.9], 0.07, 0xe2553d), box(0.088, 0.022, 0.3, PAL.white, 0, -0.019, 0.42), box(0.1, 0.05, 0.3, 0x3a3b42, 0, 0, 0))],
   blade: ['foot', () => group(box(0.014, 0.05, 0.29, PAL.steel, 0, -0.055, 0), box(0.03, 0.02, 0.07, 0x4a4c55, 0, -0.018, 0.09), box(0.03, 0.02, 0.05, 0x4a4c55, 0, -0.018, -0.08))],
@@ -1053,6 +1071,15 @@ const PROPS = {
 const spokes = (b, R, col, tyre = 0x2b2a30, n = 10, t = 0.045) => { for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, e = (i + 1) / n * 2 * PI; b.add(beam([0, sin(a) * R, cos(a) * R], [0, sin(e) * R, cos(e) * R], t, tyre)); if (i % 2) b.add(beam([0, 0, 0], [0, sin(a) * R, cos(a) * R], 0.01, col)); } b.add(ball(0.035, col, 0, 0, 0, 0)); return b; };
 const scopeEye = D => { const u = D.T + D.neck, q = D.headH * 0.45, d = D.headD * 0.5; return { y: D.leg + cos(0.36) * u + cos(0.44) * q - sin(0.44) * d, z: sin(0.36) * u + sin(0.44) * q + cos(0.44) * d }; };
 const GEAR = {
+  // The line runs from the tip of the rod to a float that stays where it was cast. root.userData.water: the level of the water below the feet.
+  fishline: { make({ part, hand, tip }) {
+    const line = part(new Build().add(beam([0, 0, 0], [0, 1, 0], 0.006, PAL.white))), bob = part(new Build().add(ball(0.05, 0xe2452f, 0, 0, 0, 0)).add(ball(0.036, PAL.white, 0, 0.035, 0, 0))), ring = part(new Build().add(cyl(0.13, 0.13, 0.004, PAL.white, 0, 0, 0, 10))), a = new THREE.Vector3(), b = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+    return [[line, bob, ring], (v, T) => {
+      tip(a); const u = T * 0.11 % 1, bite = u > 0.74 && u < 0.86 ? abs(sin(T * 9)) : 0, w = line.parent?.userData.water ?? 0;
+      b.set(0.32 + 0.05 * sin(T * 0.31), w + 0.02 + 0.018 * sin(T * 1.7) - 0.07 * bite, 2.35 + 0.06 * sin(T * 0.23)); bob.position.copy(b); bob.rotation.set(0.12 * sin(T * 1.3), 0, 0.15 * sin(T * 1.1)); ring.position.set(b.x, w + 0.012, b.z); const s = 0.6 + (T * (bite ? 1.6 : 0.5) % 1) * 1.6; ring.scale.set(s, 1, s);
+      b.sub(a); const L = b.length(); line.position.copy(a); line.scale.y = L; line.quaternion.setFromUnitVectors(Y, b.divideScalar(L || 1));
+    }];
+  } },
   bike: { big: true, make({ D, s, part }) {
     const q = D.leg / 0.81, col = s.style?.bike ?? s.accent ?? 0x4f8f8f, b = new Build(), l = (a, e, t, c = col) => b.add(beam(a, e, t, c)), kid = s.age < 6.5;
     l([0, 0.28, 0], [0, 0.74, -0.18], 0.042); l([0, 0.28, 0], [0, 0.72, 0.4], 0.046); l([0, 0.7, -0.16], [0, 0.78, 0.38], 0.04); l([0, 0.28, 0], [0, 0.33, -0.5], 0.03); l([0, 0.68, -0.16], [0, 0.33, -0.5], 0.026); l([0, 0.96, 0.33], [0, 0.72, 0.41], 0.036, PAL.steel); l([0.05, 0.7, 0.42], [0.05, 0.33, 0.56], 0.024); l([-0.05, 0.7, 0.42], [-0.05, 0.33, 0.56], 0.024);
@@ -1286,7 +1313,7 @@ class Rig {
       else return;
       this.mix('R', e); return;
     }
-    if (!calm) return;
+    if (!calm || this.still) return;
     const P = 7 + ph * 5, n = floor(T / P), u = T / P - n, e = smooth(clamp(min(u / 0.1, (0.62 - u) / 0.1))), r = noise(n, sd + 11) * 1.5; if (e <= 0 || r >= 1) return;
     const k = floor(r * 6), kid = spec.age < 12;
     this.keep('R');
@@ -1330,7 +1357,7 @@ class Rig {
   sit(pose, T) {
     const { S, D } = this, v = S.v, A = D.arm, W = D.sw, seat = 0.46 + D.lr * 0.98; S.mode = 'sit'; v[C.sit] = 1; v[C.y] = seat;
     const reach = D.shin + D.ankleH, drop = clamp((seat - reach) / D.thigh, -0.3, 0.32), hx = PI / 2 - asin(drop), touch = (seat - reach) / D.thigh < 0.34;
-    v[C.z] = clamp(0.21 - D.thigh, -0.05, 0.07); const short = v[C.z] + D.thigh < 0.2;
+    v[C.z] = clamp(0.21 - D.thigh, -0.05, 0.1); const short = D.thigh < 0.31;      // small children: legs over the edge of the seat, not through it
     this.legs(hx, this.spec.outfit.skirt ? 0.025 : 0.07, short ? 0.35 : hx); if (!touch && !short) { v[C.Lk] += 0.28 * sin(T * 2.4) - 0.1; v[C.Rk] -= 0.28 * sin(T * 2.4) + 0.1; }
     if (this.spec.age < 0.5) { v[C.rp] = -0.5; v[C.hp] = 0.25; v[C.y] += 0.02; }
     const lap = -D.shY + D.lr * 1.05 + 0.03, b = 0.006 * sin(T * 1.7);
@@ -1375,7 +1402,7 @@ const SOCIAL = { talk: 0.85, wave: 0.9, idle: 0.5, sit: 0.6, sit_eat: 0.45, sit_
 // pose → { L, R: in the hands, T: at the chest, F: on both feet, G: gear on the floor }. '@drink' and '@play' come from the spec.
 const TOOLS = {
   cook: { L: 'pan', R: 'spatula' }, chop: { R: 'knife' }, hammer: { R: 'hammer' }, paint: { R: 'brush', L: 'palette' }, phone: { R: 'phone' }, clean: { R: 'broom' }, sit_eat: { R: 'fork' }, sit_read: { T: 'tbook' }, guitar: { T: 'guitar' }, sit_guitar: { T: 'guitarS' }, carry: { T: 'box' },
-  drink: { R: '@drink' }, sit_drink: { R: '@drink' }, write: { L: 'notepad', R: 'pen' }, sit_write: { T: 'paper', R: 'pen' }, knit: { T: 'knitting' }, garden: { R: 'trowel', G: 'seedling' }, pottery: { G: 'wheel' }, fish: { R: 'rod' }, cycle: { G: 'bike' },
+  drink: { R: '@drink' }, sit_drink: { R: '@drink' }, write: { L: 'notepad', R: 'pen' }, sit_write: { T: 'paper', R: 'pen' }, knit: { T: 'knitting' }, garden: { R: 'trowel', G: 'seedling' }, pottery: { G: 'wheel' }, fish: { R: 'rod', G: 'fishline' }, cycle: { G: 'bike' },
   ski: { L: 'skipole', R: 'skipole', F: 'ski' }, skate: { F: 'blade' }, yoga: { G: 'mat' }, sing: { R: 'mic' }, juggle: { G: 'balls' }, photograph: { R: 'camera' }, telescope: { G: 'scope' }, bowl: { G: 'bowl' }, sweep: { R: 'broom', G: 'leaves' }, umbrella: { R: '@umbrella' }, sit_play: { '@play': 1 },
 };
 const PLAY = { gamepad: { T: 'pad' }, cards: { L: 'hand', R: 'card' }, board: { R: 'pawn' } };
@@ -1403,7 +1430,7 @@ export function makeCharacter(spec) {
     const sh = joint(spine, g * D.sw, D.shY, 0), el = joint(sh, 0, -D.up, 0), grip = joint(el, 0, -D.fo, 0), [u, f] = buildArm(D, s, o, k); put(sh, u); put(el, f); arms[k] = { sh, el, grip };
     const hip = joint(body, g * D.hipX, 0, 0), kn = joint(hip, 0, -D.thigh, 0), an = joint(kn, 0, -D.shin, 0), [t, c, ft] = buildLeg(D, s, o, k); put(hip, t); put(kn, c); put(an, ft); legs[k] = { hip, kn, an };
   }
-  const sk = buildSkirt(D, o); let skirt, lap; if (sk) { skirt = put(body, sk[0], CLOTH_MAT); lap = put(body, sk[1], CLOTH_MAT); lap.visible = false; }
+  const sk = buildSkirt(D, o); let skirt, lap; if (sk) { skirt = put(body, sk[0], CLOTH_MAT); flowing(skirt.geometry, D); skirt.updateMorphTargets(); lap = put(body, sk[1], CLOTH_MAT); lap.visible = false; }
 
   // face
   const faceMat = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -1436,7 +1463,7 @@ export function makeCharacter(spec) {
     extra.visible = true;
   };
 
-  const gears = new Map(), getGear = id => { let g = gears.get(id); if (!g) { const [parts, tick] = GEAR[id].make({ D, s, hand: side => handPos(side), part: b => { const m = b.mesh(); root.add(m); own.push(m); return m; } }); gears.set(id, g = { parts, tick, big: GEAR[id].big, id }); } return g; };
+  const gears = new Map(), getGear = id => { let g = gears.get(id); if (!g) { const [parts, tick] = GEAR[id].make({ D, s, tip: v => { handPos('R'); const p = active.find(m => m.userData.id === 'rod'); v.set(0, 1.4, 1.5); if (p) { p.updateMatrix(); v.applyMatrix4(p.matrix); arms.R.grip.updateMatrix(); v.applyMatrix4(arms.R.grip.matrix); } v.applyMatrix4(hm); }, hand: side => handPos(side), part: b => { const m = b.mesh(); root.add(m); own.push(m); return m; } }); gears.set(id, g = { parts, tick, big: GEAR[id].big, id }); } return g; };
 
   const shown = newState(), from = newState(); let pose = 'idle', k = 1, expr = 'neutral', saying = null, active = [], floorGear = [], hold = null, yaw = 0, pitch = 0, twist = 0, manual = null, first = true, dead = false, T = 0, bigGear = true, mateYaw = 0, matePitch = 0, mate = false, glance = -1e9;
   const E = rig.S, gq = new THREE.Quaternion(), hm = new THREE.Matrix4(), hv = new THREE.Vector3();
@@ -1480,6 +1507,8 @@ export function makeCharacter(spec) {
     group: root, height: D.H, head, spec: s,
     setPose(name, { gear = true } = {}) { if (!POSES.includes(name)) name = 'idle'; if (name === pose && gear === bigGear && !first) return; bigGear = gear; copyState(from, shown); pose = name; k = first ? 1 : 0; wear(); },
     setExpression(name) { expr = EXPRESSIONS.includes(name) ? name : 'neutral'; rig.mood = expr === 'sad' || expr === 'sick' ? -1 : expr === 'happy' || expr === 'love' ? 1 : 0; },
+    /** Holds still and looks ahead, as for a photograph. */
+    still(on = true) { rig.still = on; manual = on ? 0 : null; },
     say(on) { saying = !!on; rig.say = saying; },
     lookAt(y) { manual = y == null ? null : clamp(y, -1.1, 1.1); },
     update(t, dt = 0.016) {
@@ -1502,7 +1531,7 @@ export function makeCharacter(spec) {
         l.hip.rotation.set(-h, g * v[C[q + 't']], g * v[C[q + 'o']], 'XZY'); l.kn.rotation.x = kn;
         l.an.rotation.x = shown.mode === 'feet' ? b - rig.footPitch(b) : shown.mode === 'sit' ? clamp(b, -0.5, 0.5) : v[C[q + 'a']];
       }
-      if (skirt) { const sit = v[C.sit] > 0.5 || (shown.mode === 'free' && pose !== 'crawl'); skirt.visible = !sit; lap.visible = sit; const lie = shown.mode === 'lie'; const sh = o.skirt > 0.5 ? D.shin : 0, m = max(abs(D.thigh * sin(v[C.Lh]) + sh * sin(v[C.Lh] - v[C.Lk])), abs(D.thigh * sin(v[C.Rh]) + sh * sin(v[C.Rh] - v[C.Rk]))); skirt.scale.z = lie ? (o.skirt > 0.3 ? 0.62 : 0.95) : 1 + min(0.9, m / (D.depth * 1.1)) * 0.75; if (lie && pose === 'sleep') skirt.visible = false; skirt.scale.x = 1 + 0.5 * v[C.Lo]; lap.rotation.x = sit ? PI / 2 - (v[C.Lh] + v[C.Rh]) / 2 : 0; }
+      if (skirt) { const sit = v[C.sit] > 0.5 || (shown.mode === 'free' && pose !== 'crawl'); skirt.visible = !sit; lap.visible = sit; const lie = shown.mode === 'lie'; const sh = o.skirt > 0.5 ? D.shin : 0, m = max(abs(D.thigh * sin(v[C.Lh]) + sh * sin(v[C.Lh] - v[C.Lk])), abs(D.thigh * sin(v[C.Rh]) + sh * sin(v[C.Rh] - v[C.Rk]))); const flow = skirt.morphTargetInfluences; flow[0] = lie ? (o.skirt > 0.3 ? -0.38 : -0.05) : min(0.9, m / (D.depth * 1.1)) * 0.75; if (lie && pose === 'sleep') skirt.visible = false; flow[1] = 0.5 * v[C.Lo]; lap.rotation.x = sit ? PI / 2 - (v[C.Lh] + v[C.Rh]) / 2 : 0; }
       if (active.length || floorGear.length) {
         body.updateMatrix(); spine.updateMatrix(); arms.L.sh.updateMatrix(); arms.L.el.updateMatrix(); arms.R.sh.updateMatrix(); arms.R.el.updateMatrix();
         for (const p of active) {

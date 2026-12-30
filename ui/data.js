@@ -58,7 +58,7 @@ export function makeLife(seed, who) {
 }
 function headline(life, e, info, day) {
   const p = e.personId && life.people.get(e.personId);
-  return (info.headline || info.name).replace(/\{name\}/g, life.name.first).replace(/\{person\}/g, firstOf(p) || 'someone').replace(/\{age\}/g, ageAt(day));
+  return (e.adopted ? '{name} adopts {person}' : info.headline || info.name).replace(/\{name\}/g, life.name.first).replace(/\{person\}/g, firstOf(p) || 'someone').replace(/\{age\}/g, e.age ?? ageAt(day));
 }
 
 const cache = new Map();

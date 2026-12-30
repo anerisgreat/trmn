@@ -13,6 +13,8 @@ nix run .#schedule # daily schedule CLI (-- --help; --week prints seven days)
 node scripts/check-life.mjs       # ~40 population targets, invariants, determinism (N=1000)
 node scripts/check-schedule.mjs   # ~339k days: slots, vocabulary, coverage, casting
 node scripts/season.mjs           # launched seasons must not have changed; --launch starts the latest season now
+node scripts/check-episodes.mjs    # every event falls on a day that is broadcast; days after big events follow at once
+node scripts/check-recap.mjs       # recaps: enough items, everybody's facts, whole sentences (--show SEED DAY prints them)
 node scripts/check-world.mjs      # weather, food, belongings
 node scripts/shot.mjs '/index.html?dev#seed=1&day=9000&slot=20&pause=1' out.png 1440 900   # headless screenshot
 ```
@@ -40,6 +42,11 @@ After a season is launched its lives are fixed: changes to `life.js`, `world.js`
 | File | Purpose |
 |---|---|
 | `index.html`, `ui/` | Page shell; `main.js` wires all, `player.js` time, `timeline.js`, `panels.js`, `data.js`, `talk.js` (LLM) |
+| `ui/broadcast.js` | Television: the recap with its two hosts, the "While you were away" card, the news strip, the picture to send |
+| `ui/biography.js` | What the recap says about everybody (birth, family, work, marriages, children, now) and which moments it picks: ranked, never random |
+| `ui/captions.js`, `ui/story-worker.js` | Subtitles: TinyStories makes up what people say, the voices speak it. Off by default on phones (18 MB) |
+| `ui/guide-worker.js` | What is on now on every channel in the viewer's list |
+| `render/sets/studio.js` | `show/studio`, the hosts' desk, and `show/portrait`, the family photograph; never used by a schedule |
 | `ui/audio.js` | All sound, made in code: lo-fi music, room sounds by location, voices. Starts only on a click |
 | `ui/voice.js`, `ui/voice-worker.js` | The invented language: runs the tiny-trmn-tts model (`assets/voice/voice.bin`) in plain JS + WASM SIMD |
 | `friends.js`, `names.js`, `names-data.js` | Name → seed, sex, how it is written; `friends.js` is edited by hand |
@@ -63,7 +70,7 @@ See `ASSETS.md` for how to make sets, props and characters.
 ## Conventions
 
 - **Determinism is sacred**: never `Math.random()`. Always `makeRng(masterSeed, offset)`.
-- **Real time by default** (`ui/live.js`): the star's clock is the viewer's local clock, and at 06:00 the life moves on 10 days (`DAYS_PER_DAY`). 1×, 10× and Reel are for replays.
+- **Real time by default** (`ui/live.js`): the star's clock is the viewer's local clock, and at 06:00 the next episode begins. A year of the life has 36–37 episodes (`episodes()`): every event day is one of them, quiet weeks are skipped. The show has run since the birth, whenever the season began: `archive()` has all days, `episodes()` those since the start. 1×, 10× and Reel are for replays.
 - `masterSeed` = the birth moment in unix seconds, so the real date decides the age. No seed in the address = the main channel: `starNow()` gives the same star to everybody, and the next one is born when it ends.
 - A life that is over, or not yet born, runs as a repeat in Live.
 - PRNG offsets: `0–36500` life, daily; `-1` traits; `-2` family layout; `-3` life plan; `-4` goals and quirks; `-5` age at the start of a season; `50000–199999` schedule (allocation at the top of `schedule.js`); `200000+` location appearance.

@@ -64,12 +64,14 @@ chess_tournament hobby_milestone collection_complete record_release big_catch su
 job_interview remote_work pay_cut coworker_farewell patent keynote mentor_someone blood_donation rescue lost_pet pet_found child_first_day_school child_sick
 child_wedding child_in_trouble parent_moves_in kidney_stone hearing_aid hip_replacement first_grey_hair reading_glasses grandchild_visit memoir time_capsule
 old_letter_found eclipse northern_lights meteor_shower goal_reached goal_dropped favourite_cafe_closes ran_into_ex
+Season 3, families and years:
+funeral child_death remembrance parents_divorce parent_new_partner parent_job_loss home_alone paper_round favourite_teacher school_dance best_friend sibling_wedding niece_nephew_born sibling_fallout sibling_peace parent_care child_first_steps child_learns_bike great_grandchild_born friend_quarrel street_party honeymoon silver_wedding golden_wedding proposal_rejected coming_out big_birthday bad_boss business_trip reply_all first_day_retired first_vote stops_driving wisdom_teeth locked_out stuck_in_lift
 seen_that_extra rain_only_here sky_tear (three more very rare "the show leaks through" events)
 
 ## Schedule: SCENES[sceneId] = { label, location, defaultDuration, minDuration, maxDuration, pose, cast, weatherSafe? }
 generateDaySchedule(...) → [{ slot, duration, sceneId, location, label, pose, cast }].
 pose ∈ POSES. cast = array of tokens, resolved by the director to living people:
-spouse partner child children parent parents sibling friend friends grandparent grandchild coworker pet, or `extra:<archetype>`.
+spouse partner child children parent parents mother father sibling friend friends grandparent grandchild great_grandchild coworker pet, or `extra:<archetype>`.
 
 ## POSES (characters implement; everyone else refers to)
 idle walk run sit sit_work sit_eat sit_read sit_drive lie sleep talk wave cheer dance hug cry cook clean carry hammer paint guitar phone
@@ -109,10 +111,11 @@ sets-civic: school/classroom school/nap_room school/cafeteria school/playground 
 sets-leisure: venue bar cafe restaurant cinema gym museum concert casino arcade supermarket bookshop swimming_pool stadium amusement_park rooftop community_hall
   | town: bakery barber laundromat market library post_office vet dentist daycare bowling ice_rink karaoke dance_studio pottery_studio climbing_gym theatre
   music_room nightclub city_square fire_station warehouse call_center mechanic aquarium observatory polling_station
+  ambulance lift
   | nature: park beach forest campsite mountain lake festival zoo garden_center show/control_room show/edge
 sets-out: pier harbour ski_slope desert hot_spring river allotment boat train bike_path lighthouse countryside
 sets-homeplus: home/balcony home/basement home/hobby_room home/laundry home/treehouse home/hallway
-show/control_room is the TV studio behind the moon (monitors, crew). show/edge is the painted sky wall with a stair and an exit door, used for the final day.
+`show/studio` (hosts' desk, extras `host1` and `host2`) and `show/portrait` (the family photograph, cast by person: `id:mother`, `id:sibling_0`, …) are shown only by `ui/broadcast.js`; a schedule never uses them. show/control_room is the TV studio behind the moon (monitors, crew). show/edge is the painted sky wall with a stair and an exit door, used for the final day.
 
 # Season 2 modules
 All of world.js, food.js, belongings.js are pure: they run in Node, import at most `makeRng`/`getDay`/`F` from life.js, use only the given seed, and cost < 0.1 ms per call.
@@ -170,6 +173,8 @@ Vehicles that rock carry `userData.ride = true` on the rocking group (see `sway`
 ## Channels and seasons
 A viewer types a name; the name is the star. `names.js`: `readName(typed)` tidies it (`key`, in capitals, decides the person), `castName(typed, season)` → `{ seed, sex, first, last, known }`, which goes into `simulateLife(seed, who)`. Sex: `friends.js` (edited by hand), then `MORE`, then the big table (`names-data.js`, made by `scripts/pack-names.py`), else a coin toss by name.
 `seasons.js`: start of each season, `firstDay(life)` = the star's day of life on that day (PRNG offset −5; 10% are born within two weeks, the others are up to 60 years old, nobody within 300 days of death).
-`ui/live.js`: `channelAt(life, ms)` → `{ state: 'unborn' | 'live' | 'over', day }`. `life.channel` marks a named life; it runs once, without repeats.
+`ui/live.js`: `channelAt(life, ms)` → `{ state: 'unborn' | 'live' | 'over', day, n, days }` (`day`: day of the life, `n`: number of the episode, `days`: until the birth). `life.channel` marks a named life; it runs once, without repeats.
+
+**Episodes.** One real day shows one day of the life, and a year of the life has only 36 or 37 of them. `episodes(life)` chooses which: every day with an event is on air, the days after a big event follow one another (illness, holiday, mourning, honeymoon), weekdays stay in order where they can, and quiet weeks are skipped. So long things (school, a career) go ten times faster and short things run at their own speed. The simulation itself keeps years of 365.25 days. `scripts/check-episodes.mjs` checks all of this. What must happen shortly after an event is an event too (`THEN` in `life.js`: funeral, honeymoon, first Monday of retirement).
 Modes in `ui/main.js`: `gate`, `watch`, `retro` (finished lives only), `dev` (`?dev`). Addresses: `#name=Aner`, `&season=1`; in dev also `#seed= &day= &slot=`. `#at=` works in dev and on localhost.
 `node scripts/season.mjs --launch` starts the latest season now and stores a fingerprint; without arguments it checks that no launched season has changed. After a launch, `life.js`, `world.js` and the name lists must keep giving the same lives.

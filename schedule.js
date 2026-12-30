@@ -550,8 +550,90 @@ export const SCENES = {
   adopt_pet:            s('This one',               'zoo',               3, 2, 5, 'hug', ['pet', 'extra:scientist']),
   adopt_pet_home:       s('Sniffing every corner',  'home/living_room',  4, 2, 6, 'sit', ['pet']),
   pet_farewell:         s('Under the apple tree',   'home/yard',         3, 2, 5, 'bow'),
-  funeral_ceremony:     s('Funeral',                'cemetery',          6, 3, 8, 'bow', ['extra:mourner', 'extra:mourner', 'extra:priest']),
+  funeral_ceremony:     s('Funeral',                'cemetery',          6, 3, 8, 'bow', ['extra:priest', 'spouse', 'children', 'extra:mourner', 'extra:mourner']),
   funeral_wake:         s('Funeral wake',           'venue',             4, 2, 6, 'talk', ['extra:mourner', 'extra:mourner', 'sibling']),
+  // ── Season 3: families and years ──────────────────────────────────────────
+  funeral_morning:      s('The good shoes',         'home/bedroom',       2, 1, 3, 'think', ['spouse']),
+  child_death_call:     s('Nobody is ready for this call', 'home/living_room', 2, 1, 3, 'phone', ['spouse']),
+  child_death_hold:     s('Holding on to each other', 'home/living_room', 4, 2, 6, 'cry', ['spouse', 'children']),
+  child_death_things:   s('A jumper that still smells of them', 'home/children_room', 3, 1, 6, 'cry'),
+  remembrance_grave:    s('Telling the news to a stone', 'cemetery',      3, 1, 5, 'talk'),
+  remembrance_candle:   s('One candle on the table', 'home/dining_room',  2, 1, 3, 'sit', ['spouse', 'children']),
+  parents_divorce_talk: s('They both sat down first', 'home/living_room', 3, 1, 4, 'sit', ['mother', 'father']),
+  parents_divorce_bag:  s('One suitcase in the hall', 'home/hallway',     1, 1, 2, 'hug', ['parent']),
+  parents_divorce_night: s('Too quiet downstairs',  'home/children_room', 3, 1, 5, 'cry'),
+  new_partner_pancakes: s('Somebody new makes the pancakes', 'home/kitchen', 3, 1, 4, 'think', ['parent', 'extra:adult']),
+  parent_home_early:    s('Home at eleven, in a tie', 'home/kitchen',     2, 1, 4, 'talk', ['parent']),
+  home_alone_king:      s('The whole house',        'home/living_room',   3, 1, 5, 'dance'),
+  home_alone_noise:     s('That was the fridge. Probably', 'home/hallway', 1, 1, 2, 'think'),
+  paper_round_street:   s('Forty letterboxes before school', 'neighborhood', 3, 1, 4, 'walk'),
+  good_teacher:         s('Stay a minute, will you?', 'school/classroom', 2, 1, 3, 'talk', ['extra:teacher']),
+  school_dance_wall:    s('An hour by the wall',    'school/gym',         2, 1, 3, 'idle', ['friends', 'extra:teacher']),
+  school_dance_floor:   s('Then the good song',     'school/gym',         5, 2, 6, 'dance', ['friends', 'extra:teen', 'extra:dj']),
+  best_friend_oath:     s('For ever, at least',     'park',               4, 2, 6, 'talk', ['friend']),
+  sibling_wedding_speech: s('Three cards, shaking', 'venue',              3, 1, 4, 'talk', ['sibling', 'extra:groom', 'parents', 'friend']),
+  sibling_wedding_dance: s('Everybody up',          'venue',              7, 3, 10, 'dance', ['sibling', 'spouse', 'parents', 'extra:dj']),
+  niece_nephew_hold:    s('Mind the head',          'hospital/room',      3, 1, 5, 'hold_baby', ['sibling', 'extra:nurse']),
+  sibling_fallout_row:  s('It was never about the armchair', 'home/living_room', 2, 1, 3, 'talk', ['sibling']),
+  sibling_peace_tea:    s('The weather, first',     'cafe',               4, 2, 6, 'sit_drink', ['sibling']),
+  parent_care_pills:    s('Morning, noon, night',   'friend_home',        3, 1, 5, 'talk', ['parent']),
+  parent_care_walk:     s('Slowly round the block', 'neighborhood',       2, 1, 4, 'walk', ['parent']),
+  child_steps_floor:    s('Come on, come to me',    'home/living_room',   3, 1, 5, 'cheer', ['child', 'spouse']),
+  child_bike_run:       s('I am holding it. I am holding it', 'park',     4, 2, 6, 'cheer', ['child', 'spouse']),
+  great_grandchild_hold: s('Four generations, one sofa', 'home/living_room', 5, 2, 8, 'sit_hold_baby', ['great_grandchild', 'child', 'grandchild']),
+  friend_quarrel_bar:   s('And another thing',      'cafe',               2, 1, 4, 'talk', ['friend']),
+  friend_quarrel_home:  s('The answer, two hours late', 'home/living_room', 1, 1, 2, 'think'),
+  street_party_tables:  s('Tables on the road',     'neighborhood',       6, 3, 9, 'talk', ['spouse', 'friend', 'extra:elder', 'extra:adult', 'extra:child'], DRY),
+  street_party_hall:    s('The whole street, moved indoors', 'community_hall', 6, 3, 9, 'talk', ['extra:elder', 'extra:adult', 'extra:child']),
+  honeymoon_arrival:    s('Two pillows, one view',  'hotel',              3, 1, 4, 'hug', ['spouse']),
+  honeymoon_walk:       s('No plans at all',        'beach',              6, 3, 9, 'walk', ['spouse']),
+  honeymoon_rain:       s('Rain all day. Nobody minds', 'hotel',          6, 3, 9, 'talk', ['spouse']),
+  silver_wedding_dance: s('The same song',          'venue',              7, 3, 10, 'dance', ['spouse', 'children', 'friends', 'extra:musician']),
+  golden_wedding_table: s('Fifty years, one table', 'venue',              5, 2, 7, 'talk', ['spouse', 'children', 'grandchild', 'friends']),
+  golden_wedding_dance: s('Slower, but the same song', 'venue',           3, 1, 5, 'dance', ['spouse', 'children', 'extra:musician']),
+  proposal_rejected:    s('Get up, please. People are looking', 'restaurant', 2, 1, 3, 'talk', ['partner', 'extra:waiter']),
+  proposal_ring_drawer: s('Back in the sock drawer', 'home/bedroom',      2, 1, 3, 'think'),
+  coming_out_table:     s('I want to tell you something', 'home/dining_room', 3, 1, 4, 'talk', ['parents', 'sibling']),
+  coming_out_hug:       s('We know. We love you',   'home/dining_room',   2, 1, 3, 'hug', ['parents', 'sibling']),
+  big_birthday_first:   s('One candle, both hands', 'home/dining_room',   4, 2, 6, 'sit_eat', ['parents', 'grandparent', 'sibling']),
+  big_birthday_18:      s('Eighteen',               'venue',              8, 4, 12, 'dance', ['friends', 'parents', 'extra:dj']),
+  big_birthday_morning: s('Breakfast with a candle in it', 'home/kitchen', 2, 1, 3, 'cheer', ['spouse', 'children', 'pet']),
+  big_birthday_round:   s('Too many candles for one cake', 'venue',       7, 3, 10, 'cheer', ['spouse', 'children', 'friends', 'sibling', 'extra:dj']),
+  big_birthday_old:     s('The mayor sends a card', 'home/living_room',   6, 3, 8, 'sit', ['spouse', 'children', 'grandchild', 'great_grandchild', 'friend']),
+  big_birthday_care:    s('Sparkling juice for everyone', 'care_home',    5, 3, 8, 'cheer', ['friend', 'extra:nurse', 'extra:elder', 'extra:elder']),
+  great_grandchild_care: s('The youngest and the oldest', 'care_home',    5, 3, 8, 'sit_hold_baby', ['great_grandchild', 'child', 'grandchild', 'extra:nurse']),
+  bad_boss_desk:        s('Do you call this finished?', 'office',         2, 1, 3, 'talk', ['extra:executive']),
+  bad_boss_corridor:    s('Counting to ten',        'cafeteria',          1, 1, 2, 'think'),
+  business_trip_gate:   s('A tie at the gate',      'airport',            3, 1, 4, 'sit', ['extra:office_worker', 'extra:flight_attendant']),
+  business_trip_meeting: s('Slides in another town', 'office/conference', 8, 4, 12, 'talk', ['extra:executive', 'extra:office_worker', 'extra:office_worker']),
+  business_trip_hotel:  s('A very small kettle',    'hotel',              4, 1, 8, 'sit'),
+  reply_all_moment:     s('Sent',                   'office',             1, 1, 2, 'sit_work', ['extra:office_worker', 'extra:office_worker']),
+  reply_all_canteen:    s('Everybody has read it',  'cafeteria',          2, 1, 3, 'think', ['coworker', 'extra:office_worker', 'extra:office_worker']),
+  retired_monday_six:   s('Up at six, for nothing', 'home/kitchen',       2, 1, 4, 'think'),
+  retired_monday_road:  s('Waving at the commuters', 'neighborhood',      2, 1, 3, 'wave', ['extra:office_worker', 'extra:cyclist']),
+  first_vote_booth:     s('It does not fit in the slot', 'polling_station', 2, 1, 3, 'write', ['extra:elder', 'extra:adult']),
+  last_drive_keys:      s('The last time round the block', 'car',         2, 1, 3, 'sit_drive'),
+  last_drive_table:     s('Two keys on the table',  'home/dining_room',   2, 1, 3, 'talk', ['child', 'spouse']),
+  last_drive_alone:     s('One key less on the ring', 'home/dining_room', 2, 1, 3, 'think'),
+  wisdom_teeth_chair:   s('Open wide. Wider',       'dentist',            4, 2, 6, 'lie', ['extra:dentist', 'extra:nurse']),
+  wisdom_teeth_soup:    s('Soup, through a straw',  'home/living_room',   3, 1, 5, 'sit'),
+  locked_out_step:      s('In socks',               'neighborhood',       2, 1, 3, 'think', ['extra:elder']),
+  locked_out_lock:      s('Forty seconds, eighty in the hand', 'neighborhood', 1, 1, 2, 'talk', ['extra:mechanic']),
+  lift_stuck:           s('Between three and four', 'lift',               3, 1, 5, 'talk', ['extra:office_worker', 'extra:elder', 'extra:delivery_rider']),
+  adoption_wait:        s('Two chairs and a closed door', 'office/conference', 2, 1, 4, 'sit', ['spouse', 'extra:executive']),
+  adoption_meet:        s('This is them',           'community_hall',     3, 1, 5, 'hold_baby', ['spouse', 'extra:executive']),
+  adoption_home:        s('Three coats on the hook', 'home/living_room',  5, 2, 8, 'hug', ['child', 'spouse']),
+  ambulance_ride:       s('Stay with me',           'ambulance',          1, 1, 2, 'lie', ['extra:paramedic', 'extra:paramedic']),
+  storm_radio:          s('They say it will be a big one', 'home/kitchen', 1, 1, 2, 'think', ['spouse']),
+  storm_shutters:       s('Everything that can fly comes inside', 'home/yard', 2, 1, 3, 'carry', ['spouse', 'children']),
+  storm_candles:        s('Candles, and counting after the lightning', 'home/dining_room', 3, 1, 5, 'sit', ['spouse', 'children', 'parents']),
+  feud_letter:          s('A note under the door, in capitals', 'home/hallway', 1, 1, 2, 'think'),
+  feud_curtain:         s('Watching from behind the curtain', 'home/living_room', 1, 1, 2, 'think', ['spouse']),
+  good_news_told:       s('And then I, and then it', 'home/dining_room',  2, 1, 3, 'talk', ['parents', 'sibling']),
+  good_news_call:       s('Telling it for the third time', 'home/living_room', 1, 1, 2, 'phone'),
+  good_news_toast:      s('Two glasses, good reason', 'home/dining_room', 2, 1, 3, 'cheer', ['spouse', 'children']),
+  feud_measuring:       s('Measuring the hedge, loudly', 'home/yard',     2, 1, 3, 'idle', ['extra:elder']),
+
   bad_news_call:        s('The phone rings',        'home/living_room',  2, 1, 3, 'phone'),
   unanswered_call:      s('No answer again',        'home/living_room',  1, 1, 3, 'phone'),
   old_friend_meeting:   s('Twenty years, one table', 'cafe',             5, 3, 8, 'hug', ['friend']),
@@ -632,7 +714,7 @@ export const SCENES = {
   doctor_visit_sick:    s('Say aah',                'doctor_office',     3, 1, 4, 'sick', ['extra:doctor']),
   feeling_better:       s('Window open again',      'home/kitchen',      2, 1, 4, 'idle'),
   injury_minor:         s('Bandage',                'home/bathroom',     1, 1, 3, 'sick'),
-  accident_scene:       s('Lights and sirens',      'street',            1, 1, 3, 'lie', ['extra:firefighter', 'extra:doctor']),
+  accident_scene:       s('Lights and sirens',      'street',            1, 1, 3, 'lie', ['extra:paramedic', 'extra:paramedic', 'extra:firefighter']),
   car_crash:            s('Glass on the road',      'street',            2, 1, 3, 'sit', ['extra:police', 'extra:driver']),
   emergency_room:       s('Emergency room',         'hospital',          6, 3, 12, 'lie', ['extra:doctor', 'extra:nurse']),
   surgery:              s('Count back from ten',    'hospital/delivery', 8, 4, 12, 'sleep', ['extra:doctor', 'extra:nurse', 'extra:doctor']),
@@ -1527,14 +1609,51 @@ export const EVENT_STAGING = {
   divorce:                ev('parting_talk@14:4 parting_packing@18:4 parting_door@22:1 divorce_empty_room@44:5', { free: 1 }),
   partner_death:          ev('partner_bedside@10:10 tell_family@24:3 empty_side_of_bed@54:4', { free: 1 }),
   // The mother stays the night; the father goes home to an unusually quiet evening.
-  first_child:            c => c.traits?.sex === 0 ? ev('childbirth@14:12 child_first_hold@27:6', { free: 1, after: 'maternity' })
+  first_child:            (c, e) => e?.adopted ? ev('adoption_wait@14:2 adoption_meet@17:3 adoption_home@24:7', { free: 1, after: 'home' }) : c.traits?.sex === 0 ? ev('childbirth@14:12 child_first_hold@27:6', { free: 1, after: 'maternity' })
                                                    : ev('child_delivery@14:12 child_first_hold@27:6', { free: 1, after: 'home' }),
-  subsequent_child:       c => c.traits?.sex === 0 ? ev('childbirth@18:9 child_first_hold@28:5', { free: 1, after: 'maternity' })
+  subsequent_child:       (c, e) => e?.adopted ? ev('adoption_wait@14:2 adoption_meet@17:3 adoption_home@24:7', { free: 1, after: 'home' }) : c.traits?.sex === 0 ? ev('childbirth@18:9 child_first_hold@28:5', { free: 1, after: 'maternity' })
                                                    : ev('child_delivery@18:9 child_first_hold@28:5', { free: 1, after: 'home' }),
   pregnancy_loss:         ev('pregnancy_loss@18:6', { free: 1, after: 'quiet' }),
   child_graduates:        ev('child_graduates@20:6', { free: 1 }),
   child_leaves_home:      ev('child_leaves_home@17:2 child_empty_room@50:3', { free: 1 }),
   grandchild_born:        ev('grandchild_born@30:6', { free: 1 }),
+  // Season 3
+  funeral:                ev('funeral_morning@14:2 funeral_ceremony@20:6 funeral_wake@27:4', { free: 1 }),
+  child_death:            ev('child_death_call@16:2 child_death_hold@18:5 child_death_things@50:3', { free: 1 }),
+  remembrance:            c => ev(c.care ? 'care_window@30:2' : 'remembrance_grave@30:3 remembrance_candle@52:2'),
+  parents_divorce:        ev('parents_divorce_talk@40:3 parents_divorce_bag@44:1 parents_divorce_night@52:4'),
+  parent_new_partner:     ev('new_partner_pancakes@14:3', { free: 1 }),
+  parent_job_loss:        ev('parent_home_early@40:2'),
+  home_alone:             ev('home_alone_king@46:4 home_alone_noise@51:1'),
+  paper_round:            ev('paper_round_street@4:3'),
+  favourite_teacher:      ev('good_teacher@28:2', { school: 1 }),
+  school_dance:           ev('school_dance_wall@52:2 school_dance_floor@54:6'),
+  best_friend:            ev('best_friend_oath@40:5'),
+  sibling_wedding:        ev('sibling_wedding_speech@28:3 sibling_wedding_dance@32:10', { free: 1 }),
+  niece_nephew_born:      ev('niece_nephew_hold@44:4'),
+  sibling_fallout:        ev('sibling_fallout_row@46:2 stare_at_ceiling@54:2'),
+  sibling_peace:          ev('sibling_peace_tea@42:5'),
+  parent_care:            ev('parent_care_pills@38:4 parent_care_walk@43:2'),
+  child_first_steps:      ev('child_steps_floor@46:4'),
+  child_learns_bike:      ev('child_bike_run@42:5'),
+  great_grandchild_born:  c => ev(c.care ? 'great_grandchild_care@34:5' : 'great_grandchild_hold@34:7', { free: 1 }),
+  friend_quarrel:         ev('friend_quarrel_bar@46:3 friend_quarrel_home@52:1'),
+  street_party:           c => ev(wetBetween(c.seed, c.day, 38, 47) || seasonOf(c.seed, c.day) === 0 ? 'street_party_hall@38:8' : 'street_party_tables@38:8', { free: 1 }),
+  honeymoon:              c => ev(`honeymoon_arrival@16:3 ${wetBetween(c.seed, c.day, 24, 33) ? 'honeymoon_rain' : 'honeymoon_walk'}@24:8`, { trip: 'beach' }),
+  silver_wedding:         ev('silver_wedding_dance@52:9'),
+  golden_wedding:         ev('golden_wedding_table@30:6 golden_wedding_dance@36:4', { free: 1 }),
+  proposal_rejected:      ev('proposal_rejected@52:2 proposal_ring_drawer@57:2'),
+  coming_out:             ev('coming_out_table@48:3 coming_out_hug@51:2'),
+  big_birthday:           (c, e) => c.care ? ev('big_birthday_care@34:6') : ev((e.age ?? Math.round(c.age)) <= 2 ? 'big_birthday_first@36:5' : (e.age ?? c.age) < 25 ? 'big_birthday_morning@8:2 big_birthday_18@54:10' : (e.age ?? c.age) >= 85 ? 'big_birthday_old@34:7' : 'big_birthday_morning@8:2 big_birthday_round@52:9'),
+  bad_boss:               ev('bad_boss_desk@22:2 bad_boss_corridor@24:1', { work: 1 }),
+  business_trip:          ev('business_trip_gate@8:3 business_trip_meeting@18:9 business_trip_hotel@50:6', { free: 1, hotel: 1 }),
+  reply_all:              ev('reply_all_moment@20:1 reply_all_canteen@26:2', { work: 1 }),
+  first_day_retired:      ev('retired_monday_six@2:2 retired_monday_road@8:2', { free: 1 }),
+  first_vote:             ev('first_vote_booth@44:2'),
+  stops_driving:          c => ev(`last_drive_keys@30:2 ${c.t.numChildren > 0 ? 'last_drive_table' : 'last_drive_alone'}@34:2`),
+  wisdom_teeth:           ev('wisdom_teeth_chair@18:4 wisdom_teeth_soup@26:4', { free: 1 }),
+  locked_out:             ev('locked_out_step@44:2 locked_out_lock@46:1'),
+  stuck_in_lift:          ev('lift_stuck@42:4'),
   family_reunion:         ev('family_reunion@22:12', { free: 1 }),
   adopt_pet:              ev('adopt_pet@36:3 adopt_pet_home@42:4'),
   pet_death:              ev('pet_farewell@42:3', { after: 'quiet' }),
@@ -1606,15 +1725,15 @@ export const EVENT_STAGING = {
   illness_recovery:       ev('feeling_better@8:2'),
   health_recovery_boost:  ev('feeling_better@8:2'),
   injury_minor:           ev('injury_minor@44:1'),
-  injury_serious:         ev('accident_scene@22:1 emergency_room@24:7', { after: 'hospital' }),
-  serious_accident:       ev('accident_scene@18:2 emergency_room@21:10', { after: 'hospital' }),
-  car_crash:              ev('car_crash@13:2 emergency_room@16:8', { after: 'hospital' }),
+  injury_serious:         ev('accident_scene@22:1 ambulance_ride@23:1 emergency_room@24:7', { after: 'hospital' }),
+  serious_accident:       ev('accident_scene@18:2 ambulance_ride@20:1 emergency_room@21:10', { after: 'hospital' }),
+  car_crash:              ev('car_crash@13:2 ambulance_ride@15:1 emergency_room@16:8', { after: 'hospital' }),
   chronic_disease_onset:  ev('diagnosis_talk@18:3', { free: 1, after: 'quiet' }),
   surgery:                ev('surgery@14:9', { free: 1, after: 'hospital' }),
   cancer_diagnosis:       ev('diagnosis_talk@18:3 diagnosis_drive@21:2', { free: 1, after: 'quiet' }),
   cancer_remission:       ev('remission_bell@20:3', { free: 1 }),
-  heart_attack:           ev('accident_scene@14:1 emergency_room@16:10', { free: 1, after: 'hospital' }),
-  stroke:                 ev('accident_scene@12:1 emergency_room@14:10', { free: 1, after: 'hospital' }),
+  heart_attack:           ev('accident_scene@14:1 ambulance_ride@15:1 emergency_room@16:10', { free: 1, after: 'hospital' }),
+  stroke:                 ev('accident_scene@12:1 ambulance_ride@13:1 emergency_room@14:10', { free: 1, after: 'hospital' }),
   dementia_onset:         ev('dementia_lost@20:3 diagnosis_talk@28:3', { free: 1, after: 'quiet' }),
   depression_episode:     ev('depression_day@12:16', { free: 1, after: 'quiet' }),
   therapy:                ev('therapy_first@42:4'),
@@ -1634,7 +1753,7 @@ export const EVENT_STAGING = {
   lemonade_stand:         ev('lemonade_stand@30:6', { free: 1 }),
   sleepover:              ev('slumber_party@56:10'),
   chickenpox:             ev('chickenpox@14:8', { free: 1, after: 'rest' }),
-  broken_bone:            c => ev(kid(c) ? 'broken_bone_branch@38:1 broken_bone_cast@40:5' : 'accident_scene@38:1 broken_bone_cast@40:5', { after: 'rest' }),
+  broken_bone:            c => ev(kid(c) ? 'broken_bone_branch@38:1 broken_bone_cast@40:5' : 'accident_scene@38:1 ambulance_ride@39:1 broken_bone_cast@40:5', { after: 'rest' }),
   summer_camp:            ev('summer_camp_arrival@12:5 summer_camp_letter@44:2', { trip: 'camping', solo: 1 }),
   school_trip:            c => ev(c.age < 12 ? 'school_trip_museum@17:7' : 'school_trip_aquarium@17:7', { school: 1 }),
   spelling_bee:           ev('spelling_bee@28:4', { school: 1 }),
@@ -1658,13 +1777,13 @@ export const EVENT_STAGING = {
   ski_trip:               ev('ski_trip@12:10', { trip: 'mountains' }),
   food_poisoning:         ev('food_poisoning@12:4', { free: 1, after: 'rest' }),
   heatwave:               ev('heatwave@28:6 heatwave_fountain@46:3'),
-  big_storm:              ev('big_storm@46:5 big_storm_after@56:2'),
+  big_storm:              c => ev(c.care || c.dorm ? 'big_storm@46:5' : `storm_radio@10:1 ${c.yard ? 'storm_shutters@38:2 ' : ''}big_storm@46:5 storm_candles@51:3`),
   snowed_in:              ev('snowed_in_door@10:2 snowed_in@14:9', { free: 1 }),
   first_snow:             c => ev(c.g === 'b' ? 'first_snow_window@14:2' : 'first_snow@14:2'),
   home_renovation:        ev('home_renovation@14:14', { free: 1 }),
   housewarming:           ev('housewarming@50:7'),
   new_neighbour:          ev('new_neighbour@46:2'),
-  neighbour_feud:         ev('neighbour_feud@46:2'),
+  neighbour_feud:         c => ev(`feud_letter@10:1 ${c.yard && !c.wet ? 'feud_measuring@36:2 ' : ''}neighbour_feud@44:2 feud_curtain@48:1`),
   garden_prize:           ev('garden_prize@30:5', { free: 1 }),
   cooking_contest:        ev('cooking_contest@28:7', { free: 1 }),
   chess_tournament:       ev('chess_tournament@16:12', { free: 1 }),
@@ -1734,7 +1853,7 @@ export { seasonOf };
 export function calendarFor(masterSeed, day) {
   const abs = birthDoy(masterSeed) + day, doy = abs % YEAR, weekday = day % 7;
   return { doy, year: Math.floor(abs / YEAR), season: seasonOf(masterSeed, day), weekday, weekend: weekday >= 5,
-           holiday: HOLIDAYS[doy] ?? null, birthday: day > 0 && day % YEAR === 0 };
+           holiday: HOLIDAYS[doy] ?? null, birthday: day > 0 && Math.floor(day / 365.25) > Math.floor((day - 1) / 365.25) };
 }
 
 /** 'clear' | 'cloudy' | 'rain' | 'snow' | 'fog': what most of the day looks like. */
@@ -1750,6 +1869,9 @@ export const NEEDS = {
 };
 const isWet = w => w.kind === 'rain' || w.kind === 'snow';
 /** Sky of the hour that a slot lies in; the hours after midnight still belong to the day. */
+/** Does it rain or snow in one of these slots, by the hour? */
+const TOLD = new Set(['learn_bike', 'first_kiss', 'scholarship', 'child_first_steps', 'child_learns_bike', 'volunteer_award', 'learn_swim', 'first_snow', 'collection_complete', 'language_learned', 'patent', 'rescue', 'pet_found', 'goal_reached', 'promotion', 'good_news', 'award', 'favourite_teacher', 'best_friend', 'niece_nephew_born', 'paper_round']);
+export const wetBetween = (seed, day, a, b) => { if (['rain', 'snow'].includes(weatherFor(seed, day))) return true; for (let i = a >> 2; i <= b >> 2; i++) if (['rain', 'snow'].includes(skyAt(seed, day, (6 + i) % 24).kind ?? skyAt(seed, day, (6 + i) % 24))) return true; return false; };
 function sky(c, slot) { const i = Math.min(23, slot >> 2); return c.skies[i] ??= skyAt(c.seed, c.day, (6 + i) % 24); }
 /** How many of the next `len` slots stay dry? None at all on a day that is mostly rain or snow. */
 function dryRun(c, slot, len) {
@@ -2260,7 +2382,6 @@ const FALLBACK = { home: 'idle_home', dorm: 'dorm_scroll', care: 'care_window', 
 //   fade    until this day the free hours at home still partly belong to `pool`, and evenings out are rare
 //   on      { day: scenes } that belong to a later day
 
-const FUNERAL = 'funeral_ceremony@20:6 funeral_wake@27:4';
 const kinOf = e => (/^(child|parent|sibling|grandparent|grandchild)/.exec(e.personId ?? '') ?? ['other'])[0];
 const HURT = { today: 'hospital', ward: 3, rest: 7, off: 14, stay: 9, fade: 20, pool: 'recover' };
 const WORRIED = { today: 'worry', off: 2, stay: 2, fade: 14, pool: 'worry' };
@@ -2268,10 +2389,17 @@ const PARTED = c => c.livedTogether ? { today: 'split', off: 1, stay: 3, fade: 2
 const BORN = c => ({ off: c.traits?.sex === 0 ? 30 : 12, stay: 6, fade: 25, pool: 'arrival' });
 
 export const AFTERMATH = {
-  partner_death:       { today: 'grief', off: 14, stay: 6, fade: 30, pool: 'grief', on: { 5: FUNERAL } },
-  family_member_death: (c, e) => ({ today: 'grief', pool: 'grief', on: e.attended === false ? {} : { [kinOf(e) === 'child' ? 5 : 4]: FUNERAL },
+  partner_death:       { today: 'grief', off: 14, stay: 6, fade: 30, pool: 'grief' },          // funerals are events of their own (THEN in life.js)
+  child_death:         { today: 'grief', off: 25, stay: 10, fade: 30, pool: 'grief' },
+  parents_divorce:     { today: 'quiet', fade: 12, pool: 'quiet' },
+  proposal_rejected:   { today: 'quiet', fade: 9, pool: 'quiet' },
+  sibling_fallout:     { fade: 4, pool: 'quiet' },
+  wisdom_teeth:        { rest: 1, off: 2, stay: 2, fade: 4, pool: 'recover' },
+  big_storm:           { fade: 2, pool: 'upheaval', on: { 1: 'big_storm_after@18:3' } },
+  neighbour_feud:      { fade: 1, pool: 'quiet' },
+  family_member_death: (c, e) => ({ today: 'grief', pool: 'grief',
                            ...(kinOf(e) === 'child' ? { off: 14, stay: 6, fade: 30 } : /parent|sibling/.test(kinOf(e)) && kinOf(e) !== 'grandparent' ? { off: 5, stay: 3, fade: 14 } : { off: 1, stay: 1, fade: 6 }) }),
-  friend_death:        { today: 'grief', off: 1, stay: 2, fade: 8, pool: 'grief', on: { 4: FUNERAL } },
+  friend_death:        { today: 'grief', off: 1, stay: 2, fade: 8, pool: 'grief' },
   pet_death:           { today: 'quiet', stay: 1, fade: 5, pool: 'quiet' },
   pregnancy_loss:      { today: 'quiet', off: 7, stay: 4, fade: 25, pool: 'quiet' },
   breakup:             PARTED,
@@ -2421,11 +2549,11 @@ function lastAct(c, entries, lastStaged, emit) {
   const ward = small ? 'final_death_child' : 'final_death_ward';
   if (c.end === 'accident') {
     if (!moving(was)) go(kid(c) && c.age < 8 ? 'walk_across_town' : 'final_errand', 1);
-    if (chance(c, 0.35)) { go('accident_scene', 1); go('final_emergency', between(c, 2, 6)); go(ward, 1); } else go('final_death_street', 1);
+    if (chance(c, 0.35)) { go('accident_scene', 1); go('ambulance_ride', 1); go('final_emergency', between(c, 2, 6)); go(ward, 1); } else go('final_death_street', 1);
   } else if (c.end === 'collapse') {
     const inside = !moving(was);
     go(inside ? 'final_collapse' : 'final_collapse_street', 1);
-    if (!inside || chance(c, 0.6)) { go('final_emergency', between(c, 2, 6)); go(ward, 1); } else go('final_death_home', 1);
+    if (!inside || chance(c, 0.6)) { go('ambulance_ride', 1); go('final_emergency', between(c, 2, 6)); go(ward, 1); } else go('final_death_home', 1);
   } else go(c.end === 'ward' ? ward : c.care ? 'final_death_care' : 'final_death_sleep', 1);
   if (SLOTS - cur > 7) go('final_empty_set', Math.min(4, SLOTS - cur - 7));     // about an hour of silence
   const walk = Math.min(3, SLOTS - cur - 5);
@@ -2583,10 +2711,13 @@ function collectStaging(c, events) {
     if (st) add({ ...st, today: AFTERMATH[e.id] && ruleOf(c, e).today, s: st.s.filter(x => !seen.has(x)) });
     if (st) st.s.forEach(x => seen.add(x));
   }
+  // Good news is told at home the same evening.
+  const good = !c.final && !c.care && !c.dorm && !c.after?.stay && list.length === 1 && list[0].s.length && !list[0].free && !list[0].today && !list[0].trip && c.age >= 4 && [...c.ids].find(id => TOLD.has(id));
+  if (good) { const { at, dur } = list[0].s.at(-1), slot = Math.max(52, at + dur + 2); if (slot <= 58) add(ev(c.age < 18 ? `good_news_told@${slot}:2` : c.couple ? `good_news_toast@${slot}:2` : `good_news_call@${slot}:1`)); }
   if (!c.final) for (const st of c.after?.staged ?? []) add({ ...st, s: st.s.filter(x => !seen.has(x)) });
   if (!c.final && !c.after?.stay && !list.some(x => x.today)) {
     const heavy = list.some(x => inWard(x));
-    if (c.cal.birthday && !heavy) add(birthdayStaging(c));
+    if (c.cal.birthday && !heavy && !c.ids.has('big_birthday')) add(birthdayStaging(c));
     if (c.cal.holiday && !heavy && !c.vac) add(holidayStaging(c));
   }
   return list;
@@ -2938,7 +3069,7 @@ function zoneOf(loc) {
   let z = ZONES.get(loc);
   if (z === undefined) ZONES.set(loc, z =
     /^(home|dorm|neighborhood)/.test(loc) ? 'home'
-    : /^(car|transit|street|gas_station|airport|airplane|train|bike_path|show)/.test(loc) ? null
+    : /^(car|ambulance|lift|transit|street|gas_station|airport|airplane|train|bike_path|show)/.test(loc) ? null
     : /^(abroad|hotel)/.test(loc) ? 'away' : loc.split('/')[0]);
   return z;
 }
@@ -3172,13 +3303,14 @@ function addTravel(c, list, tailZone) {
   return out;
 }
 
+const RUSHED = ['serious_accident', 'injury_serious', 'car_crash', 'heart_attack', 'stroke', 'broken_bone'];
 function travelScene(c, from, to, slot, len) {
   const homeward = to === 'home', { g } = c;
   const nice = !isWet(sky(c, slot)), ride = dryRun(c, slot, len) === len && c.cal.season > 0 && c.age < 66, r = c.rng();
   if (c.grave && homeward && /^(hospital|cemetery|venue)$/.test(from)) return 'ride_in_silence';
   if (g === 'b' || g === 'd') return to === 'hospital' ? 'drive_to_hospital' : r < 0.4 && fair(c, SCENES.stroller_ride, slot, len) ? 'stroller_ride' : 'ride_with_parents';
   if (c.care && to !== 'hospital' && to !== 'cemetery') return 'taxi_ride';
-  if (to === 'hospital') return 'drive_to_hospital';
+  if (to === 'hospital') return RUSHED.some(id => c.ids.has(id)) ? 'ambulance_ride' : 'drive_to_hospital';
   if (to === 'cemetery') return 'drive_to_funeral';
   if (kid(c) && (from === 'school' || to === 'school') && from !== 'home' && !homeward) return 'school_bus';      // an outing with the class
   if (g === 'k') {

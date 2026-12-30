@@ -1,6 +1,6 @@
 // player.js — broadcast time. Decides which day, slot and scene are on air, and when to move on.
 import { scheduleFor, sceneOfEvent, milestones } from './data.js';
-import { dayOnAir, channelAt, slotNow } from './live.js';
+import { dayOnAir, channelAt, slotNow, episodeBy } from './live.js';
 
 const CUT_10X = 4.5, SLOTS = 96;
 export class Player {
@@ -30,13 +30,13 @@ export class Player {
     this.from = Math.min(Math.max(this.slot, this.entry.slot), this.entry.slot + this.entry.duration - 0.01);
     this.onScene(this, instant); this.onTick(this);
   }
-  nextDay() { if (this.day >= this.life.deathDay) return this.finish(); this.goto(this.day + 1, 8); }
-  prevDay() { this.goto(this.day - 1, 8); }
+  nextDay() { if (this.day >= this.life.deathDay) return this.finish(); this.goto(episodeBy(this.life, this.day, 1), 8); }
+  prevDay() { this.goto(episodeBy(this.life, this.day, -1), 8); }
   nextScene() {
     this._leaveLive();
     if (this.i + 1 < this.list.length) { this.i++; this.slot = this.entry.slot + this.entry.duration; this.event = null; this._air(); }
     else if (this.day >= this.life.deathDay) this.finish();
-    else this.goto(this.day + 1, 0);
+    else this.goto(episodeBy(this.life, this.day, 1), 0);
   }
   milestone(dir) {
     const ms = milestones(this.life), here = this.day;
@@ -73,7 +73,7 @@ export class Player {
       this.slot += dt * (/^sleep/.test(this._at(this.slot)?.sceneId || '') ? 16 : 4.4);
       if (this.slot >= SLOTS) {
         if (this.day >= this.life.deathDay) return this.finish();
-        this.day++; this.list = scheduleFor(this.life, this.day); this.slot -= SLOTS;
+        this.day = episodeBy(this.life, this.day, 1); this.list = scheduleFor(this.life, this.day); this.slot -= SLOTS;
       }
       if (this.held > CUT_10X) { this.i = this.list.findLastIndex(x => x.slot <= this.slot); if (this.list[this.i] !== e) { this.event = null; this._air(); } else this.held = 0; }
     } else {

@@ -94,7 +94,9 @@ export const range = (rng, lo, hi) => lo + rng() * (hi - lo);
 export function tint(color, dl = 0, ds = 0, dh = 0) { return new THREE.Color(color).offsetHSL(dh, ds, dl).getHex(); }
 
 /** Merge all opaque, static, plain meshes into one vertex-coloured mesh (one draw call). */
-export function bake(root) {
+export function bake(root) { for (const _ of bakeSteps(root)); return root; }
+/** The same in small steps, a millisecond or two each: the scene on air must not stutter while the next one is built. */
+export function* bakeSteps(root) {
   root.updateMatrixWorld(true);
   const inv = root.matrixWorld.clone().invert(), hit = [];
   (function walk(o) {
@@ -103,28 +105,29 @@ export function bake(root) {
     if (o.isMesh && m?.isMeshLambertMaterial && !m.transparent && !m.emissiveIntensity && !m.map && m.side === THREE.FrontSide) hit.push(o);
     o.children.forEach(walk);
   })(root);
-  let n = 0;
-  const parts = hit.map(o => { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; n += g.attributes.position.count; return [o, g]; });
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
-  const v = new THREE.Vector3(), M = new THREE.Matrix4(), N = new THREE.Matrix3();
-  let i = 0;
-  for (const [o, g] of parts) {
+  let n = 0; for (const o of hit) n += o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count;
+  if (!n) return;
+  yield;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), M = new THREE.Matrix4(), N = new THREE.Matrix3();
+  let i = 0, since = 0;
+  for (const o of hit) {
     M.multiplyMatrices(inv, o.matrixWorld); N.getNormalMatrix(M);
-    const p = g.attributes.position, q = g.attributes.normal, c = o.material.color;
-    for (let k = 0; k < p.count; k++, i += 3) {
-      v.fromBufferAttribute(p, k).applyMatrix4(M).toArray(pos, i);
-      v.fromBufferAttribute(q, k).applyMatrix3(N).normalize().toArray(nor, i);
-      col[i] = c.r; col[i + 1] = c.g; col[i + 2] = c.b;
+    const g = o.geometry, ix = g.index?.array, p = g.attributes.position.array, q = g.attributes.normal.array, count = ix ? ix.length : p.length / 3, { r, g: gr, b } = o.material.color, e = M.elements, f = N.elements;
+    for (let k = 0; k < count; k++, i += 3) {
+      const j = (ix ? ix[k] : k) * 3, x = p[j], y = p[j + 1], z = p[j + 2], u = q[j], v = q[j + 1], w = q[j + 2];
+      pos[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pos[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      const X = f[0] * u + f[3] * v + f[6] * w, Y = f[1] * u + f[4] * v + f[7] * w, Z = f[2] * u + f[5] * v + f[8] * w, l = Math.sqrt(X * X + Y * Y + Z * Z) || 1;
+      nor[i] = X / l; nor[i + 1] = Y / l; nor[i + 2] = Z / l; col[i] = r; col[i + 1] = gr; col[i + 2] = b;
     }
+    if ((since += count + 60) > 9000) { since = 0; yield; }
   }
+  yield;
   for (const o of hit) { if (o.children.length) { const g = new THREE.Group(); g.copy(o, false); while (o.children.length) g.add(o.children[0]); o.parent.add(g); } o.removeFromParent(); }
-  if (!n) return root;
   const G = new THREE.BufferGeometry();
   for (const [k, a] of [['position', pos], ['normal', nor], ['color', col]]) G.setAttribute(k, new THREE.BufferAttribute(a, 3));
   const out = new THREE.Mesh(G, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
   out.castShadow = out.receiveShadow = true; out.name = 'BAKED';
   root.add(out);
-  return root;
 }
 /** Free only what is not shared with the kit caches. */
 export function disposeTree(root) {

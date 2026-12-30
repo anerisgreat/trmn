@@ -40,7 +40,7 @@ function contract() {
   const poses = words(section('POSES').trim());
   const archetypes = words(section('Archetypes').trim());
   const castLine = section('Schedule').match(/living people:\s*([\s\S]*?), or `extra/)[1];
-  const events = words(section('Event ids').replace(/^Existing.*?New:/s, '').replace(/^Season 2.*?:/m, '').replace(/\([^)]*\)/g, ''));
+  const events = words(section('Event ids').replace(/^Existing.*?New:/s, '').replace(/^Season \d.*?:/gm, '').replace(/\([^)]*\)/g, ''));
   return { locations: new Set(locations), poses: new Set(poses), archetypes: new Set(archetypes),
            tokens: new Set(words(castLine)), events: new Set(events) };
 }
@@ -191,7 +191,7 @@ function stagedIds(ev, t, d, traits, seed, life, ids) {
   const age = d / 365.25;
   const g = age < 1.5 ? 'b' : age < 3 ? 'd' : age < 12 ? 'k' : age < 18 && !t.inCollege && !t.retired ? 't' : t.retired || age >= 68 ? 'e' : 'a';
   const def = EVENT_STAGING[ev.id];
-  return (typeof def === 'function' ? def({ g, t, age, traits, livedTogether }, ev) : def).s.filter(Boolean).map(x => x.split('@')[0]);
+  return (typeof def === 'function' ? def({ g, t, age, traits, livedTogether, seed, day: d, care: t.housing === 5, dorm: t.housing === 1, yard: t.housing === 0 || t.housing === 3 || t.housing === 4, wet: ['rain', 'snow'].includes(weatherFor(seed, d)) }, ev) : def).s.filter(Boolean).map(x => x.split('@')[0]);
 }
 
 // ─── Synthesised lives ────────────────────────────────────────────────────────
@@ -242,16 +242,17 @@ const CHILDHOOD = { birth: [0, 0], first_word: [0.8, 1.4], first_steps: [0.9, 1.
   spelling_bee: [7.5, 13], first_phone: [9.6, 15.6], got_glasses: [6, 40], braces: [10, 16], detention: [10, 18], learn_to_cook: [10, 25], first_snow: [0.3, 12], roommate_trouble: [18, 34], all_nighter: [17, 40],
   student_protest: [16, 32], internship: [18, 34], tattoo: [17.5, 62], lost_pet: [3, 90], pet_found: [3, 90], car_breakdown: [18, 86], heatwave: [2, 100], big_storm: [2, 100], snowed_in: [2, 100], food_poisoning: [3, 95],
   eclipse: [4, 100], northern_lights: [4, 95], meteor_shower: [5, 95], time_capsule: [8, 70], surprise_party: [6, 90], wedding_guest: [4, 88], new_neighbour: [4, 95], bad_haircut: [7, 80], camping_disaster: [5, 72],
-  ski_trip: [6, 70], found_money: [5, 95], language_learned: [12, 85], hobby_milestone: [6, 95], goal_reached: [7, 95], goal_dropped: [7, 95], rescue: [12, 78], big_catch: [8, 88], summit_reached: [12, 74] };
+  home_alone: [9, 13], paper_round: [12.5, 17.5], favourite_teacher: [7, 17.8], school_dance: [12.4, 17], best_friend: [5, 14], parents_divorce: [3, 17], parent_new_partner: [4, 17.9], parent_job_loss: [4, 17], coming_out: [15, 24], first_vote: [18, 27],
+  wisdom_teeth: [17, 29], locked_out: [12, 92], stuck_in_lift: [6, 88], street_party: [4, 95], friend_quarrel: [10, 85], big_birthday: [1, 99], ski_trip: [6, 70], found_money: [5, 95], language_learned: [12, 85], hobby_milestone: [6, 95], goal_reached: [7, 95], goal_dropped: [7, 95], rescue: [12, 78], big_catch: [8, 88], summit_reached: [12, 74] };
 const CAUSES = ['accident', 'heart attack', 'stroke', 'heart disease', 'cancer', 'old age', 'overdose', 'sudden illness', 'pneumonia', 'chronic disease', 'dementia', 'accident', 'accident', 'heart attack', 'stroke'];
 const LATE = { mandatory_retirement: [64, 66], retirement_party: [58, 68], grandchild_born: [48, 75], move_care_home: [74, 95], last_goodbye: [60, 98],
   dementia_onset: [65, 90], child_graduates: [42, 65], child_leaves_home: [38, 60], premature_death: [2, 99], midlife_crisis: [40, 55],
   hip_replacement: [58, 92], hearing_aid: [58, 92], memoir: [60, 92], grandchild_visit: [48, 95], child_wedding: [44, 80], old_letter_found: [38, 96], reading_glasses: [43, 56], child_first_day_school: [24, 55],
-  garden_prize: [26, 94], parent_moves_in: [38, 68] };
+  garden_prize: [26, 94], parent_moves_in: [38, 68], great_grandchild_born: [66, 98], golden_wedding: [70, 95], silver_wedding: [45, 75], stops_driving: [73, 96], first_day_retired: [58, 70], child_first_steps: [20, 50], child_learns_bike: [24, 60], parent_care: [38, 78] };
 
 function shapeFor(id, s) {
-  if (/^(marry|wedding_anniversary|first_child|subsequent_child|pregnancy_loss|reconciliation|child_wedding)$/.test(id)) s.married = s.inRelationship = true;
-  if (/^(meet_partner|engagement|first_kiss|workplace_romance|move_in_together)$/.test(id)) s.inRelationship = true;
+  if (/^(marry|honeymoon|silver_wedding|golden_wedding|wedding_anniversary|first_child|subsequent_child|pregnancy_loss|reconciliation|child_wedding)$/.test(id)) s.married = s.inRelationship = true;
+  if (/^(meet_partner|proposal_rejected|engagement|first_kiss|workplace_romance|move_in_together)$/.test(id)) s.inRelationship = true;
   if (/child_graduates|child_leaves|first_child|subsequent_child|grandchild|^child_/.test(id)) s.numChildren = Math.max(1, s.numChildren);
   if (/^grandchild/.test(id)) s.grandchildren = 1;
   if (/^(adopt_pet|lost_pet|pet_found)$/.test(id)) s.pet = s.pet || 1;

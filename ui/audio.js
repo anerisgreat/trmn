@@ -8,12 +8,12 @@ const AHEAD = 2.2, hz = m => 440 * 2 ** ((m - 69) / 12);
 const M7 = [0, 4, 7, 11, 14], m9 = [0, 3, 7, 10, 14], D9 = [0, 4, 10, 14, 17], m7 = [0, 3, 7, 10], ADD9 = [0, 4, 7, 14], M6 = [0, 4, 7, 9], mM = [0, 3, 7, 9], SUS = [0, 5, 7, 14], D13 = [0, 4, 10, 16, 21];
 const SONGS = {
   warm: [[[5, M7], [4, m7], [2, m9], [0, M7]], [[0, M7], [9, m9], [2, m9], [7, D9]], [[2, m9], [7, D9], [0, M7], [9, m9]], [[0, M7], [5, M7], [4, m7], [9, m9]], [[5, M7], [7, D9], [4, m7], [9, m9]], [[0, M6], [2, m9], [5, M7], [7, SUS]], [[9, m9], [2, m9], [7, D13], [0, M7]], [[5, M7], [5, mM], [4, m7], [9, D9]], [[0, ADD9], [4, m7], [5, M7], [5, mM]]],
-  low: [[[9, m9], [5, M7], [2, m9], [4, m7]], [[2, m9], [9, m7], [5, M7], [9, m9]], [[9, m9], [7, SUS], [5, M7], [4, m7]], [[2, m9], [4, m7], [9, m9], [9, m7]], [[5, M7], [5, mM], [0, ADD9], [9, m9]]],
-  still: [[[0, ADD9], [5, M7], [0, ADD9], [9, m9]], [[5, M7], [0, ADD9], [5, M7], [2, m9]], [[0, M7], [0, SUS], [5, M7], [5, mM]], [[9, m9], [5, ADD9], [0, ADD9], [7, SUS]]],
-  bright: [[[0, M6], [9, m7], [5, M7], [7, D9]], [[0, M7], [7, SUS], [5, M7], [0, M6]], [[5, M7], [0, M6], [2, m9], [7, D13]], [[0, ADD9], [5, ADD9], [9, m7], [5, M7]]],
+  low: [[[9, m9], [4, m7], [5, M7], [0, ADD9]], [[2, m9], [5, mM], [0, M7], [9, m9]], [[4, m7], [5, M7], [9, m9], [7, SUS]], [[9, m9], [2, m9], [4, m7], [5, M7]], [[5, ADD9], [4, m7], [2, m9], [2, m9]], [[9, m9], [5, M7], [2, m9], [4, m7]], [[2, m9], [9, m7], [5, M7], [9, m9]], [[9, m9], [7, SUS], [5, M7], [4, m7]], [[2, m9], [4, m7], [9, m9], [9, m7]], [[5, M7], [5, mM], [0, ADD9], [9, m9]]],
+  still: [[[0, M7], [9, m9], [5, M7], [5, M7]], [[2, m9], [0, ADD9], [5, M7], [0, SUS]], [[5, ADD9], [4, m7], [5, ADD9], [0, M7]], [[0, ADD9], [5, M7], [0, ADD9], [9, m9]], [[5, M7], [0, ADD9], [5, M7], [2, m9]], [[0, M7], [0, SUS], [5, M7], [5, mM]], [[9, m9], [5, ADD9], [0, ADD9], [7, SUS]]],
+  bright: [[[5, M7], [7, D9], [0, M6], [9, m7]], [[0, M7], [2, m9], [4, m7], [5, M7]], [[2, m9], [5, M7], [0, M6], [7, SUS]], [[0, M6], [0, M7], [5, M7], [5, mM]], [[9, m7], [7, SUS], [5, M7], [7, D9]], [[0, M6], [9, m7], [5, M7], [7, D9]], [[0, M7], [7, SUS], [5, M7], [0, M6]], [[5, M7], [0, M6], [2, m9], [7, D13]], [[0, ADD9], [5, ADD9], [9, m7], [5, M7]]],
 };
-// A song is a row of sections of bars. A and B have their own chords and tune; what plays grows and thins out.
-const FORMS = [['i4', 'A8', 'B8', 'A8', 'b4', 'B8', 'A8', 'o4'], ['i2', 'A8', 'A8', 'B8', 'b4', 'A8', 'B4', 'o4'], ['i4', 'B8', 'A8', 'b2', 'B8', 'A8', 'A4', 'o2'], ['i4', 'A8', 'B8', 'C8', 'A8', 'b4', 'C8', 'o4']];
+// A song is a row of sections of bars; U is A once more, a little higher. A and B have their own chords and tune; what plays grows and thins out.
+const FORMS = [['i4', 'A8', 'B8', 'C8', 'b4', 'A8', 'B8', 'U8', 'o4'], ['i2', 'C8', 'A8', 'C8', 'B8', 'b4', 'U8', 'C4', 'o4'], ['i4', 'A8', 'b4', 'B8', 'A8', 'b2', 'C8', 'U8', 'o4'], ['b4', 'A8', 'B8', 'A8', 'C8', 'B8', 'o4'], ['i4', 'A8', 'B8', 'A8', 'b4', 'B8', 'A8', 'o4'], ['i2', 'A8', 'A8', 'B8', 'b4', 'A8', 'B4', 'o4'], ['i4', 'B8', 'A8', 'b2', 'B8', 'A8', 'A4', 'o2'], ['i4', 'A8', 'B8', 'C8', 'A8', 'b4', 'C8', 'o4']];
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16];
 // Words the speech model knows from its training, so that the babble flows.
 const WHO = ['the bird', 'a stone', 'the light', 'the wind', 'the water', 'a small boat', 'the old man', 'a tall tree', 'the long path', 'that sound', 'the red door', 'the dark room'];
@@ -28,7 +28,7 @@ const PLACES = [
 
 export function makeAudio({ store }) {
   let ctx = null, on = false, scene = null, seed = 1, timer = 0, paused = false, speakJob = 0;
-  let master, music, room, voice, noise, layers = [], song = null, worker = null, jobs = new Map(), queue = [], working = false, lines = new Map(), playing = null, broken = false;
+  let master, music, room, voice, noise, layers = [], song = null, worker = null, jobs = new Map(), queue = [], working = false, lines = new Map(), playing = null, broken = false, snowG = null;
   const level = { music: +(store.get('vol.music') ?? 60), room: +(store.get('vol.room') ?? 60), voice: +(store.get('vol.voice') ?? 70) };
 
   // ── Plumbing ─────────────────────────────────────────────────────────────
@@ -65,9 +65,9 @@ export function makeAudio({ store }) {
     // a tune is a short motif that is repeated, answered and bent, not a row of dice
     const tune = () => { const m = Array.from({ length: 8 }, () => r() < 0.5 ? null : (r() * 5) | 0); if (m.every(x => x == null)) m[0] = 2; const bend = m.map(x => x == null ? null : Math.min(7, Math.max(0, x + (r() < 0.4 ? 1 : r() < 0.3 ? -1 : 0)))), end = bend.map((x, i) => i > 4 ? null : i === 4 ? 0 : x); return [m, bend, m, end]; };
     const parts = Object.fromEntries(['A', 'B', 'C'].map(k => [k, { chords: take(), tune: tune() }]));
-    song = { mood, loud, r, parts, bars: p(FORMS).flatMap(x => Array.from({ length: +x.slice(1) }, (_, i) => ({ k: x[0], i, last: i === x.slice(1) - 1 }))),
+    song = { mood, loud, r, parts, lift: p([2, 2, 3, 5]), feel: p(still ? ['four'] : ['four', 'four', 'four', 'half', 'three']), bars: p(FORMS).flatMap(x => Array.from({ length: +x.slice(1) }, (_, i) => ({ k: x[0], i, last: i === x.slice(1) - 1 }))),
       key: 46 + ((r() * 9) | 0) - (mood === 'low' || still ? 3 : 0), beat: 60 / (still ? 52 + r() * 8 : mood === 'low' ? 60 + r() * 8 : loud ? 84 + r() * 10 : mood === 'bright' ? 78 + r() * 10 : 68 + r() * 12),
-      drums: still ? 0 : mood === 'low' ? 0.35 : loud ? 1 : 0.75, lead: p(still ? ['vibes', 'pad'] : ['piano', 'pluck', 'vibes', 'flute']), comp: p(['long', 'long', 'stabs', 'roll']), kit: p([0, 1, 2]), bass: p([0, 1, 2]), swing: 0.52 + r() * 0.12,
+      drums: still ? 0 : mood === 'low' ? 0.35 : loud ? 1 : 0.75, leads: still ? { A: p(['vibes', 'pad']), B: p(['pad', 'flute']), C: 'vibes' } : { A: p(['piano', 'pluck', 'vibes', 'flute']), B: p(['piano', 'vibes', 'flute']), C: p(['pluck', 'flute', 'pad']) }, comp: p(['long', 'long', 'stabs', 'roll']), kit: p([0, 1, 2]), bass: p([0, 1, 2]), swing: 0.52 + r() * 0.12,
       at: Math.max(at, song ? (song.next || 0) + (song.over ? 1.5 : 0) : 0), bar: 0 };
   }
   function keys(t, notes, d, v, roll = 0.018) {              // a soft electric piano: sine, a bell on top, a slow fall
@@ -82,8 +82,9 @@ export function makeAudio({ store }) {
     else { blip(music, t, { f, a: 0.01, d: d * 1.1, v }); blip(music, t, { f: f * 2, a: 0.006, d: d * 0.4, v: v * 0.2 }); }
   }
   function bar() {
-    const s = song, b = s.beat, t = s.at, r = s.r, sec = s.bars[s.bar], quiet = sec.k === 'i' || sec.k === 'o', brk = sec.k === 'b', part = s.parts[quiet ? 'A' : brk ? 'B' : sec.k], [root, chord] = part.chords[sec.i % 4];
-    const lazy = 0.025, base = s.key + root, up = base > 56 ? 0 : 12, swing = b * s.swing, still = s.mood === 'still', v = s.drums * (quiet ? 0.45 : brk ? 0 : 1), notes = chord.map(n => base + up + n);
+    const s = song, b = s.beat, t = s.at, r = s.r, sec = s.bars[s.bar], quiet = sec.k === 'i' || sec.k === 'o', brk = sec.k === 'b', up1 = sec.k === 'U', part = s.parts[quiet || up1 ? 'A' : brk ? 'B' : sec.k], [root, chord] = part.chords[sec.i % 4];
+    s.lead = s.leads[brk ? 'B' : 'ABC'.includes(sec.k) ? sec.k : 'A'];
+    const lazy = 0.025, key = s.key + (up1 ? s.lift : 0), base = key + root, up = base > 56 ? 0 : 12, swing = b * s.swing, still = s.mood === 'still', v = s.drums * (quiet ? 0.45 : brk ? 0 : 1), notes = chord.map(n => base + up + n);
     if (s.comp === 'roll' && !brk && !still) for (let i = 0; i < 8; i++) { if (i % 4 && r() < 0.2) continue; keys(t + (i >> 1) * b + (i & 1 ? swing : 0), [notes[[0, 2, 1, 3, 2, 4, 1, 3][i] % notes.length]], b * 1.4, 0.075); }
     else if (s.comp === 'stabs' && !quiet && !brk && !still) for (const k of r() < 0.5 ? [0, 1 + s.swing, 3] : [0, 2 + s.swing]) keys(t + k * b, k ? notes.slice(1) : notes, b * 1.1, 0.066);
     else { keys(t, notes, b * (still ? 4.4 : 3), quiet ? 0.066 : 0.075, brk ? 0.09 : 0.018); if (!still && !brk && r() < 0.7) keys(t + b * 2 + swing, notes.slice(1, 4), b * 1.3, 0.05); }
@@ -91,11 +92,11 @@ export function makeAudio({ store }) {
       const low = base - 12, fifth = low + 7, line = still || brk ? [[0, low, 2.4]] : [[[0, low, 1.7], [2.5, r() < 0.5 ? fifth : low, 1]], [[0, low, 0.9], [1 + s.swing, low, 0.6], [2, fifth, 0.9], [3 + s.swing, low + 12, 0.5]], [[0, low, 0.9], [1, low + chord[1], 0.8], [2, fifth, 0.8], [3, low + (r() < 0.5 ? 9 : 10), 0.7]]][s.bass];
       for (const [k, n, d] of line) blip(music, t + k * b, { f: hz(n), a: 0.02, d: b * d, v: 0.19 });
     }
-    if (!quiet || sec.k === 'o') { const m = part.tune[sec.i % 4], rest = still ? 0.55 : brk ? 0.5 : 0.12; for (let i = 0; i < 8; i++) if (m[i] != null && r() > rest && !(sec.k === 'o' && i > 3)) { const n = PENTA[m[i]] + s.key + 24; sing(t + (i >> 1) * b + (i & 1 ? swing : 0) + r() * 0.02, n, b * 1.1, 0.048); if (sec.k === 'C' || sec.k === 'B' && sec.i > 3 && !still) sing(t + (i >> 1) * b + (i & 1 ? swing : 0) + 0.03, n - 5, b, 0.02); } }
+    if (!quiet || sec.k === 'o') { const m = part.tune[sec.i % 4], rest = still ? 0.55 : brk ? 0.5 : 0.12; for (let i = 0; i < 8; i++) if (m[i] != null && r() > rest && !(sec.k === 'o' && i > 3)) { const n = PENTA[m[i]] + key + 24; sing(t + (i >> 1) * b + (i & 1 ? swing : 0) + r() * 0.02, n, b * 1.1, 0.048); if (sec.k === 'C' || sec.k === 'B' && sec.i > 3 && !still) sing(t + (i >> 1) * b + (i & 1 ? swing : 0) + 0.03, n - 5, b, 0.02); } }
     if (v) {
-      const K = [r() < 0.4 ? [0, 1 + s.swing, 2 + s.swing] : [0, 2 + s.swing], [0, 1.5, 2.5], [0, 2, 2 + s.swing]][s.kit], fill = sec.last && !quiet;
+      const K = [r() < 0.4 ? [0, 1 + s.swing, 2 + s.swing] : [0, 2 + s.swing], [0, 1.5, 2.5], [0, 2, 2 + s.swing]][s.kit], fill = sec.last && !quiet, back = s.feel === 'half' ? [2] : s.feel === 'three' ? [1, 2.5] : [1, 3];
       for (const k of K) blip(music, t + k * b, { f: 120, to: 42, a: 0.003, d: 0.2, v: 0.5 * v });
-      for (const k of fill ? [1, 3, 3.33, 3.66] : [1, 3]) puff(music, t + k * b + lazy, { f: s.kit === 1 ? 2300 : 1700, q: s.kit === 1 ? 2.4 : 0.7, type: 'bandpass', d: s.kit === 1 ? 0.06 : 0.15, v: (k % 1 ? 0.2 : 0.32) * v });
+      for (const k of fill ? [...back, 3.33, 3.66] : back) puff(music, t + k * b + lazy, { f: s.kit === 1 ? 2300 : 1700, q: s.kit === 1 ? 2.4 : 0.7, type: 'bandpass', d: s.kit === 1 ? 0.06 : 0.15, v: (k % 1 ? 0.2 : 0.32) * v });
       for (let i = 0; i < 8; i++) if (i % 2 === 0 || r() < 0.75) puff(music, t + (i >> 1) * b + (i & 1 ? swing : 0) + lazy * 0.5, { f: 6500, d: s.kit === 2 && i === 7 ? 0.16 : 0.035, v: (i % 2 ? 0.05 : 0.085) * v });
     }
     for (let i = 0; i < 9; i++) puff(music, t + r() * b * 4, { f: 2500, d: 0.004, v: 0.02 + r() * 0.05 });      // dust on the record
@@ -168,6 +169,11 @@ export function makeAudio({ store }) {
     prepare(who, main) { if (on && !paused) line(who, main); },
     /** → seconds of speech, 0 when it is not ready yet, undefined when there is no sound. */
     turn(who, main) { if (!on || paused || broken) return undefined; const l = line(who, main); return l.bufs.length ? play(l.bufs[l.n++ % l.bufs.length], main ? 1 : 0.8) : 0; },
+    /** Any words, for the subtitles and the hosts. → Promise of a buffer for playSpeech, or null */
+    speech(text, who, mood) { return on && !paused && text ? think(text, who, mood, 0) : Promise.resolve(null); },
+    playSpeech: (buffer, v) => play(buffer, v),
+    /** Static, as loud as the snow on the picture is thick (0 to 1). */
+    snow(v) { if (!ctx || !on) return; if (!snowG) { if (!v) return; snowG = gain(0, master); hiss(filter('highpass', 700, 0.4, filter('lowpass', 6000, 0.3, snowG))); } snowG.gain.setTargetAtTime(v * v * 0.075 * (level.room / 60), ctx.currentTime, 0.03); },
     /** The star says these very words (as far as the language allows). → seconds, 0 when silent */
     async say(text, who) { if (!on || paused || !text) return 0; return play(await think(text, who, 0.3, 0)); },
   };

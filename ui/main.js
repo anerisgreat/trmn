@@ -1,11 +1,13 @@
 // main.js — boots the channel and wires picture, clock, desk and programme guide together.
 import { Director, loadStage, isAround } from '../render/director.js';
-import { makeLife, castLife, eventScenes, dateOf, milestones, ageAt, num, esc, slotToTime, epitaph, statGroups, awards, getDay, stateOn, makeRng, YEAR, placeOn, mealOn, skyAt, hourOf } from './data.js';
+import { makeLife, castLife, eventScenes, dateOf, milestones, ageAt, num, esc, slotToTime, epitaph, statGroups, awards, getDay, stateOn, scheduleFor, makeRng, YEAR, placeOn, mealOn, skyAt, hourOf } from './data.js';
 import { Player } from './player.js';
 import { makeTimeline } from './timeline.js';
 import { TABS, RENDER } from './panels.js';
 import { initTalk } from './talk.js';
-import { starNow, channelAt, slotNow } from './live.js';
+import { starNow, channelAt, slotNow, channelNo } from './live.js';
+import { makeCaptions } from './captions.js';
+import { makeBroadcast } from './broadcast.js';
 import { SEASONS, latest } from '../seasons.js';
 import { makeAudio } from './audio.js';
 
@@ -14,7 +16,7 @@ const store = { get: k => { try { return localStorage.getItem('trmn.' + k); } ca
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const app = $('app'), panel = $('panel');
 let life = null, tab = null, shownEntry = null;
-// Three ways to watch: 'watch' (a name's channel, live, hardly any controls), 'retro' (a finished life with controls)
+// Ways to watch: 'watch' (a name's channel, live, hardly any controls), 'recap' (the hosts look back), 'retro' (a finished life with controls)
 // and 'dev' (?dev in the address: everything). 'gate' asks for a name.
 const DEV = new URLSearchParams(location.search).has('dev') || new URLSearchParams(location.hash.slice(1)).has('dev'), LOCAL = /^(localhost|127\.|\[::1\])/.test(location.hostname);
 let mode = ''; const setMode = m => { mode = app.dataset.mode = m; $('gate').hidden = m !== 'gate'; };
@@ -31,25 +33,61 @@ const nowSeed = () => (Date.now() / 1000) | 0;
 // ── Picture ────────────────────────────────────────────────────────────────
 let director;
 try { director = new Director($('c'), { still }); } catch (e) { $('splash').innerHTML = '<p>This broadcast needs WebGL 2.</p>'; throw e; }
-const audio = makeAudio({ store }); let tone = 0;
+const audio = makeAudio({ store }); let tone = 0, airedEvent = '';
 new ResizeObserver(() => director.resize()).observe($('stage'));
 director.onCamera = (name, i, n) => { $('cam').textContent = `CAM ${String(i + 1).padStart(2, '0')}  ${name}`; $('cam').setAttribute('aria-label', `Camera ${i + 1} of ${n}, ${name}. Next camera`); };
 director.onStage = i => { $('c').setAttribute('aria-label', `${i.camera ? '' : 'Test card. '}${$('scene-label').textContent}, ${i.location?.replace(/[/_]/g, ' ')}`); sceneSound(i); };
-director.onTurn = (who, main) => audio.turn(who, main);
-function sceneSound(i) { if (!life) return; audio.scene({ ...i, tone }, life.masterSeed); for (const t of director.talkers()) audio.prepare(t.who, t.main); }
+director.onTurn = (who, main) => mode === 'recap' ? undefined : captions.turn(main) ?? audio.turn(who, main);      // during a recap the hosts talk over the pictures
+/** Who is who in the picture: a name, what they are to the star, and for how long. */
+function roll() {
+  const el = $('cast'); if (el.hidden || !life) return; const i = director.info(), first = life.name.first, day = i.day ?? 0, seen = new Map(), his = life.traits.sex ? 'his' : 'her';
+  for (const a of i.cast || []) {
+    if (a.role === 'crew') continue; const p = a.id && life.people.get(a.id), role = String(a.role || '').replace(/_\d+$/, ''), side = role.match(/^(maternal|paternal)_/)?.[1], bare = role.replace(/^(maternal|paternal)_/, ''), n = p?.birthDay != null ? Math.floor((day - p.birthDay) / 365.25) : null;
+    const word = a.role === 'star' ? 'the star' : a.pet ? p?.species || 'pet' : KIN[bare]?.[+!!(p ? p.sex : a.male)] ?? bare.replace(/_/g, ' '), met = /^(friend|coworker|partner|spouse)$/.test(bare) ? p?.marriedOnDay != null && p.marriedOnDay <= day ? ['married', p.marriedOnDay] : p?.metOnDay != null ? ['since', p.metOnDay] : null : null, yrs = met ? Math.floor((day - met[1]) / 365.25) : 0;
+    const line = a.role === 'star' ? `${ageAt(day)}, the star` : [n != null && !a.pet ? (n < 1 ? 'baby' : n) : '', `${p ? (a.pet ? 'the ' : his + ' ') : ''}${word}${side ? `, ${side === 'maternal' ? 'mother' : 'father'}'s side` : ''}`, met && yrs >= 1 ? `${met[0] === 'married' ? 'married' : 'for'} ${yrs} year${yrs > 1 ? 's' : ''}` : ''].filter(x => x !== '').join(', ');
+    const key = a.name ? a.id || a.name : word; if (seen.has(key)) seen.get(key).n++; else seen.set(key, { name: a.role === 'star' ? first : p && !a.pet ? String(p.name?.first ? `${p.name.first} ${p.name.last ?? ''}` : p.name) : a.name || '', line, n: 1 });
+  }
+  const list = [...seen.values()], known = list.filter(x => x.name), rest = list.filter(x => !x.name);
+  el.innerHTML = `<h2>In this scene</h2><ul>${known.map(x => `<li><b>${esc(x.name.trim())}</b><span>${esc(x.line)}</span></li>`).join('')}</ul>${rest.length ? `<p>Extras: ${esc(rest.map(x => x.n > 1 ? `${x.line} ×${x.n}` : x.line).join(', '))}</p>` : ''}`;
+}
+const KIN = { mother: ['mother', 'mother'], father: ['father', 'father'], child: ['daughter', 'son'], sibling: ['sister', 'brother'], grandchild: ['granddaughter', 'grandson'], great_grandchild: ['great-granddaughter', 'great-grandson'], spouse: ['wife', 'husband'], partner: ['girlfriend', 'boyfriend'], coworker: ['colleague', 'colleague'], adult: ['passer-by', 'passer-by'], elder: ['older passer-by', 'older passer-by'], teen: ['teenager', 'teenager'], child_extra: ['child', 'child'] };
+director.onSnow = v => audio.snow(v); addEventListener('visibilitychange', () => audio.snow(0));
+const captions = makeCaptions({ el: $('captions'), audio, store, onChange: on => $('cc').setAttribute('aria-pressed', on) }); $('cc').setAttribute('aria-pressed', captions.on);
+function sceneSound(i) { if (!life) return; roll(); audio.scene({ ...i, tone }, life.masterSeed); if (mode === 'recap') return; subtitles(); if (!captions.on) for (const t of director.talkers()) audio.prepare(t.who, t.main); }
+const RELATION = { spouse: ['wife', 'husband'], partner: ['girlfriend', 'boyfriend'], mother: ['mom', 'mom'], father: ['dad', 'dad'], child: ['daughter', 'son'], sibling: ['sister', 'brother'], grandmother: ['grandma', 'grandma'], grandfather: ['grandpa', 'grandpa'], grandchild: ['little granddaughter', 'little grandson'], friend: ['friend', 'friend'], coworker: ['friend from work', 'friend from work'], boss: ['boss', 'boss'] };
+const SKIES = { rain: 'rainy', snow: 'snowy', clear: 'sunny', fog: 'foggy', cloudy: 'cloudy', storm: 'stormy' };
+/** Tell the story teller who is talking and what about. */
+function subtitles() {
+  const s = director.stageNow, a = s?.main, b = s?.partner; if (!['watch', 'retro'].includes(mode) || !s?.talks || !a?.star || !a.c.who || !b?.c.who || Math.min(a.c.who.age, b.c.who.age) < 2 || !player.entry) return captions.scene(null);
+  const e = player.entry, role = String(b.role || 'adult').replace(/_\d+$/, '').replace(/^(ma|pa)ternal_/, ''), rel = RELATION[role]?.[+!!b.c.who.male], kid = b.c.who.age < 14, w = skyAt(life, player.day, hourOf(player.slot), force.weather), h = hourOf(player.slot);
+  captions.scene({ a: life.name.first, b: b.name || `the ${/^(adult|elder|teen|child)$/.test(role) ? (kid ? (b.c.who.male ? 'boy' : 'girl') : b.c.who.male ? 'man' : 'woman') : role.replace(/_/g, ' ')}`, relation: b.name && rel ? `${life.traits.sex ? 'his' : 'her'} ${rel} ` : '', whoA: a.c.who, whoB: b.c.who,
+    location: e.location, pose: e.pose, meal: /eat/.test(e.pose) ? mealOn(life, player.day, e)?.name?.toLowerCase() : '', weather: h < 6 || h > 19 ? '' : SKIES[w.kind], tone, event: airedEvent, seed: life.masterSeed, key: player.day * 97 + Math.floor(player.slot) });
+}
 
 function air(p, instant) {
   const e = { ...p.entry }; if (force.loc) e.location = force.loc;
   const age = force.age, day = age != null ? Math.min(life.deathDay, Math.round(age * YEAR) + (p.day % 300)) : p.day;
   const ev = p.event || life.events.filter(x => x.day === p.day).sort((a, b) => Math.abs(b.tone) - Math.abs(a.tone)).find(x => relates(x, p.entry));
-  tone = ev?.tone || 0;
-  director.show({ life, day, slot: p.slot, entry: e, hour: force.hour, weather: force.weather, tone: ev?.tone || 0 }, { instant });
+  tone = ev?.tone || moodOf(p); airedEvent = ev?.id || '';
+  director.show({ life, day, slot: p.slot, entry: e, hour: force.hour, weather: force.weather, tone }, { instant });
   $('ending').hidden = true; app.classList.remove('ended');
   const s = stateOn(life, p.day);
   $('who').textContent = `${life.fullName}, ${p.day < 14 ? 'newborn' : p.day < 61 ? `${Math.floor(p.day / 7)} weeks` : p.day < 700 ? `${Math.floor(p.day / 30.44)} months` : ageAt(p.day)}${s.sick ? ', unwell' : ''}`;
   detail(p); $('scene-label').textContent = p.entry.label; $('headline').textContent = ev ? ev.headline : '';
   const l = $('lower'); l.classList.remove('swap'); void l.offsetWidth; l.classList.add('swap');
   refresh();
+}
+const TRIP = /^(car|ambulance|transit|street|train)/;
+/** What happened today stays on the face: before a bad hour on the way there, after it for the rest of the day and the next ones. */
+function moodOf(p) {
+  const heavy = life.events.filter(x => x.day <= p.day && p.day - x.day < 6 && Math.abs(x.tone) >= 2);
+  for (const x of heavy.sort((a, b) => b.day - a.day || Math.abs(b.tone) - Math.abs(a.tone))) {
+    const ago = p.day - x.day; if (ago) { if (x.tone <= -3 && ago < 2 + 2 * -x.tone || x.tone >= 3 && ago === 1) return Math.sign(x.tone) * 2; continue; }
+    const mine = scheduleFor(life, p.day).filter(e => relates(x, e)); if (!mine.length) continue;
+    const first = mine[0].slot, on = p.slot >= first; if (on) return Math.sign(x.tone) * 2;
+    if (x.tone < 0 && TRIP.test(p.entry.location) && first - p.slot <= 3) return -2;
+  }
+  return /to_hospital|ambulance_ride|emergency_room/.test(p.entry.sceneId) && !life.events.some(x => x.day === p.day && x.tone > 0) ? -2 : 0;
 }
 /** Where exactly, and what is on the plate. */
 function detail(p) {
@@ -83,10 +121,10 @@ function ending() {
   const pick = ['heartbeats', 'km_walked', 'books_read', 'laughs', 'coffees', 'hugs', 'friends_made', 'countries'], items = statGroups(life, d).flatMap(g => g.items).filter(i => pick.includes(i.id) && i.raw), aw = awards(life, d).filter(a => a.earned).length;
   el.innerHTML = `<h2 id="end-name">${esc(life.fullName)}</h2><p class="span">${num(d + 1)} days on air, ${ageAt(d)} years old.${cause ? ` Cause of death: ${esc(cause)}.` : ''}</p>
     <p class="epitaph">${esc(epitaph(life).replace(`${life.fullName}, ${ageAt(d)}. `, ''))}</p><p class="facts">${items.map(i => `<span>${esc(i.label)} <b>${esc(i.value)}</b></span>`).join('')}${aw ? `<span>Awards <b>${aw}</b></span>` : ''}</p>
-    <div class="row"><button class="btn primary" data-new>${DEV ? 'Tune in to another life' : 'Watch another channel'}</button><button class="btn" data-again>Watch from the start</button></div>`;
+    <div class="row"><button class="btn primary" data-new>${DEV ? 'Tune in to another life' : 'Watch another channel'}</button>${DEV ? '' : '<button class="btn" data-recap>The whole life in two minutes</button>'}<button class="btn" data-again>Watch from the start</button></div>`;
   el.hidden = false; app.classList.add('ended'); $('live').textContent = 'OFF AIR'; $('live').className = 'live off';
 }
-$('ending').addEventListener('click', e => { if (e.target.closest('[data-new]')) DEV ? another() : leave(); if (e.target.closest('[data-again]')) { if (!DEV) setMode('retro'); player.goto(0, 0); syncLive(); } });
+$('ending').addEventListener('click', e => { if (e.target.closest('[data-recap]')) return broadcast.recap('all'); if (e.target.closest('[data-new]')) DEV ? another() : leave(); if (e.target.closest('[data-again]')) { if (!DEV) setMode('retro'); player.goto(0, 0); syncLive(); } });
 
 // ── Tuning ─────────────────────────────────────────────────────────────────
 // Another life: someone born up to about 75 of their years ago, so that you tune in midway.
@@ -97,14 +135,15 @@ const addressOf = l => l.channel ? new URLSearchParams({ name: l.channel.name, .
 let tuning = 0, tuned = false;
 /** `seed`: a number, or { name, season } for a channel. */
 async function tune(seed, { day, slot, live = day == null && slot == null } = {}) {
-  const me = ++tuning; $('splash').classList.toggle('snow', !!director.stageNow && !still); $('splash').classList.remove('gone'); $('gate').hidden = true; director.lose();
+  const me = ++tuning; $('splash').classList.toggle('snow', !!director.stageNow && !still); $('splash').classList.remove('gone'); $('gate').hidden = true; broadcast.stop(); captions.clear(); director.lose(); music();
   await new Promise(r => setTimeout(r, life ? 380 : 30));                  // let the card paint before the heavy work
   const next = typeof seed === 'object' ? await castLife(seed.name, seed.season) : makeLife(seed); if (me !== tuning) return; if (!next) return DEV ? tune(1) : gate('That name has no letters in it. Try another.');
   clearInterval(waiting); waiting = 0;
   // the address follows, so that a reload or a copied address brings back this life (the main channel has none)
   if (tuned) history.replaceState(null, '', onMain ? location.pathname + location.search : '#' + addressOf(next)); tuned = true;
   life = next; dateDay = -1; expose();
-  if (!DEV) { remember(life.channel); setMode('watch'); showFav(); if (channelAt(life, player.now()).state === 'unborn') return expecting(me); }
+  $('ch').textContent = life.channel ? `CH ${channelNo(life.masterSeed)}` : '';
+  if (!DEV) { remember(life.channel); setMode('watch'); showFav(); broadcast.channel(life); broadcast.mark(); listings(mine().slice(0, 6)); setTimeout(() => { if (me === tuning && mode === 'watch') broadcast.offer(true); }, 5000); if (channelAt(life, player.now()).state === 'unborn') return expecting(me); }
   player.load(life); timeline.clear();
   document.title = `The ${life.fullName} Show`; $('msg').placeholder = `Say something to ${life.name.first}`; $('msg-label').textContent = `Speak to ${life.name.first}`;
   for (const k of Object.keys(force)) delete force[k];
@@ -121,10 +160,20 @@ const isFav = n => namesIn('favorites').includes(n);
 const setFav = (n, on) => { keep('favorites', on ? [...namesIn('favorites').filter(x => x !== n), n] : namesIn('favorites').filter(x => x !== n)); if (!on && !namesIn('channels').includes(n)) remember({ name: n }); };
 const STAR = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6l2.3 4.7 5.1.7-3.7 3.6.9 5.1L10 14.3l-4.6 2.4.9-5.1L2.6 8l5.1-.7z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
 function showFav() { const on = !!life?.channel && isFav(life.channel.name); $('fav').setAttribute('aria-pressed', on); $('fav').title = on ? 'Remove from favorites' : 'Add to favorites'; $('fav').setAttribute('aria-label', $('fav').title); }
+// What is on now, on every channel in the list. Worked out aside (guide-worker.js); a row fills in when it is known.
+const onNow = new Map(), mine = () => [...new Set([...namesIn('favorites'), ...namesIn('channels')])]; let guide = null;
+const row = n => { const g = onNow.get(n); return `<i>${g?.ch ?? '···'}</i><b>${esc(n)}</b><span>${esc(g?.text || '')}</span>`; };
+function listings(names) {
+  if (!names.length) return;
+  if (!guide) { try { guide = new Worker(new URL('./guide-worker.js', import.meta.url), { type: 'module' }); } catch { return; } guide.onerror = e => console.info('listings:', e.message);
+    guide.onmessage = ({ data }) => { onNow.set(data.name, data); broadcast.also(data); if (mode === 'gate') for (const li of $('recent').querySelectorAll('li')) if (li.dataset.name === data.name) li.querySelector('[data-do=go]').innerHTML = row(data.name); }; }
+  guide.postMessage({ names, ms: player.now() });
+}
+setInterval(() => { if (!document.hidden && mode === 'gate') listings(mine()); else if (mode === 'watch') listings(mine().slice(0, 6)); }, 120000);
 /** The lists under the question: favorites first, then everything else that was watched, the latest first. */
 function lists() {
   const fav = namesIn('favorites'), rest = namesIn('channels').filter(n => !fav.includes(n)), y = $('recent').querySelector('.rest')?.scrollTop || 0;
-  const chip = (n, on) => `<li data-name="${esc(n)}"><button type="button" data-do="go">${esc(n)}</button><button type="button" data-do="fav" aria-pressed="${on}" aria-label="${on ? 'Remove' : 'Add'} ${esc(n)} ${on ? 'from' : 'to'} favorites">${STAR}</button><button type="button" data-do="x" aria-label="Remove ${esc(n)} from the list">×</button></li>`;
+  const chip = (n, on) => `<li data-name="${esc(n)}"><button type="button" data-do="go">${row(n)}</button><button type="button" data-do="fav" aria-pressed="${on}" aria-label="${on ? 'Remove' : 'Add'} ${esc(n)} ${on ? 'from' : 'to'} favorites">${STAR}</button><button type="button" data-do="x" aria-label="Remove ${esc(n)} from the list">×</button></li>`;
   const part = (title, list, cls, on) => list.length ? `<h2>${title}</h2><ul class="${cls}">${list.map(n => chip(n, on)).join('')}</ul>` : '';
   $('recent').innerHTML = part('Favorites', fav, 'favs', true) + part('Watched before', rest, 'rest', false); $('recent').hidden = !fav.length && !rest.length;
   const r = $('recent').querySelector('.rest'); if (r) r.scrollTop = y;
@@ -135,12 +184,12 @@ const leave = () => { if (location.hash) location.hash = ''; else gate(); };
 function music() { if (!DEV && store.get('sound') !== '' && !audio.on && navigator.userActivation?.hasBeenActive) sound(true); }
 function route() { const a = readAddress(); return a.name ? tune({ name: a.name, season: a.season }) : gate(); }
 /** The question. The people behind the show can be seen at work behind it. */
-let backstage = null;
+let backstage = null; const crew = () => backstage ||= makeLife(1);
 function gate(note = '') {
-  tuning++; clearInterval(waiting); waiting = 0; player.life = null; setMode('gate'); openTab(tab); $('ending').hidden = true; app.classList.remove('ended'); document.title = 'trmn';
-  backstage ||= makeLife(1); life = null; audio.toggle(false, true); $('mute').setAttribute('aria-pressed', false); director.frozen = false; director.calm = true;
+  tuning++; broadcast.stop(); captions.clear(); clearInterval(waiting); waiting = 0; player.life = null; setMode('gate'); openTab(tab); $('ending').hidden = true; app.classList.remove('ended'); document.title = 'trmn';
+  crew(); life = null; audio.toggle(false, true); $('mute').setAttribute('aria-pressed', false); director.frozen = false; director.calm = true;
   director.show({ life: backstage, day: 12000, slot: 60, entry: { sceneId: 'final_control_room', location: 'show/control_room', pose: 'idle', cast: ['extra:director_man', 'extra:camera_operator'], absent: true, slot: 60, duration: 4 }, hour: 21, tone: 0 }, { instant: !director.stageNow });
-  $('gate-note').textContent = note; $('name').value = ''; lists();
+  $('gate-note').textContent = note; $('name').value = ''; lists(); listings(mine());
   $('splash').classList.add('gone'); if (matchMedia('(hover: hover)').matches) $('name').focus();
 }
 $('gate').addEventListener('submit', e => { e.preventDefault(); const name = $('name').value.trim(); if (!name) return $('name').focus(); const h = channelHash(name); if (location.hash === h) route(); else location.hash = h; });
@@ -152,6 +201,12 @@ $('recent').onclick = e => {
   lists(); const to = [...$('recent').querySelectorAll('li')].find(l => l.dataset.name === (act === 'fav' ? n : near)); (to?.querySelector(`[data-do=${act}]`) || $('name')).focus({ preventScroll: true });
 };
 $('fav').onclick = () => { const n = life?.channel?.name; if (n) { setFav(n, !isFav(n)); showFav(); } };
+const broadcast = makeBroadcast({ $, store, director, audio, captions, backstage: () => crew(), now: () => player.now(),
+  hold() { player.life = null; setMode('recap'); $('ending').hidden = true; app.classList.remove('ended'); director.frozen = false; director.calm = true; $('live').textContent = 'RECAP'; $('live').className = 'live off'; audio.pause(false); },
+  resume() { if (!life) return; setMode('watch'); player.load(life); director.lose(); player.goLive(); syncLive(); } });
+$('recap').onclick = () => broadcast.offer(); $('cc').onclick = () => captions.toggle(); $('people').onclick = () => { const on = $('cast').hidden; $('people').setAttribute('aria-pressed', on); $('cast').hidden = !on; if (on) roll(); }; $('snap').onclick = async () => { const t = await broadcast.moment(); if (t) toast(t); };
+// Nobody touches anything: the controls leave the picture. They come back with the pointer or the keyboard.
+let idleT = 0; const awake = () => { app.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => app.classList.add('idle'), 5000); }; for (const t of ['pointermove', 'pointerdown', 'keydown']) addEventListener(t, awake, { passive: true });
 $('switch').onclick = leave; $('mute').onclick = () => sound();
 /** Nobody is born yet: an empty room, and the date. */
 let waiting = 0;
@@ -189,12 +244,12 @@ $('play').onclick = () => pause(); $('next-day').onclick = act(() => player.next
 $('speed').onclick = e => { const s = e.target.dataset.speed; if (s) speed(s); };
 $('speed').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); const k = [...$('speed').children], b = k[(k.indexOf(e.target) + d + k.length) % k.length]; speed(b.dataset.speed); b.focus(); };
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (e.target.id === 'msg') e.target.blur(); else openTab(null); return; }
+  if (e.key === 'Escape') { if (mode === 'recap') broadcast.stop(true); else if (e.target.id === 'msg') e.target.blur(); else openTab(null); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || !life) return;
   if (e.key === ' ' && e.target.tagName === 'BUTTON') return;             // space already presses the focused button
   const k = { ' ': () => pause(), ArrowRight: () => player.nextDay(), ArrowLeft: () => player.prevDay(), n: () => player.milestone(1), N: () => player.milestone(-1), c: () => director.cut(), m: () => { sound(); return true; }, 0: () => speed('live'), 1: () => speed('1'), 2: () => speed('10'), 3: () => speed('reel'), r: () => another(),
     ArrowDown: () => { if (!panel.contains(document.activeElement)) player.nextScene(); else return true; }, f: () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen?.() }[e.key];
-  if (mode === 'gate' || mode === 'watch' && !'cmf'.includes(e.key) || mode === 'retro' && ['0', 'r'].includes(e.key)) return;
+  if (mode === 'gate' || mode === 'recap' || mode === 'watch' && !'cmf'.includes(e.key) || mode === 'retro' && ['0', 'r'].includes(e.key)) return;
   if (k && k() !== true) { e.preventDefault(); syncLive(); }
 });
 
@@ -244,7 +299,7 @@ initTalk({ form: $('talk'), input: $('msg'), reply: $('reply'), who: () => ({ fi
 window.__show = {
   goto: ({ seed, day, slot } = {}) => seed != null && (seed >>> 0) !== life?.masterSeed ? tune(seed, { day, slot }) : player.goto(day ?? player.day, slot ?? player.slot, { instant: true }),
   setScene(id) { import('../schedule.js').then(({ SCENES }) => { const s = SCENES[id]; player.entry && director.show({ life, day: player.day, slot: player.slot, hour: force.hour, weather: force.weather, entry: s ? { ...s, sceneId: id, slot: player.slot, duration: 4 } : { ...player.entry, location: id } }, { instant: true }); }); },
-  get lifeRef() { return life; }, pause, speed, end: () => player.finish(), info: () => ({ ...director.info(), seed: life?.masterSeed, paused: player.paused, speed: player.speed, entry: player.entry }), director, player,
+  get lifeRef() { return life; }, pause, speed, end: () => player.finish(), info: () => ({ ...director.info(), mode, seed: life?.masterSeed, paused: player.paused, speed: player.speed, entry: player.entry }), director, player, broadcast, captions,
 };
 const a = readAddress();
 if (a.low || store.get('low')) director.setQuality(true);

@@ -196,7 +196,7 @@ const VENUES = {
   desert: V(2, 0, 'The Red Flats|Bone Valley|The Empty Quarter-ish|Mirage Point'), street: V(6, 0.4, STREETS), festival: V(2, 0.5, 'The {T} Fair|Lantern Festival|Mudstock|The Harvest Fair|Wellies Weekend'),
 };
 // Many sets are rooms of the same building.
-const ALIAS = { 'office/conference': 'office', cafeteria: 'office', 'hospital/room': 'hospital', 'hospital/delivery': 'hospital', 'school/nap_room': 'daycare', bike_path: 'river', boat: 'harbour', countryside: 'farm', neighborhood: 'street' };
+const ALIAS = { ambulance: 'hospital', lift: 'library', 'office/conference': 'office', cafeteria: 'office', 'hospital/room': 'hospital', 'hospital/delivery': 'hospital', 'school/nap_room': 'daycare', bike_path: 'river', boat: 'harbour', countryside: 'farm', neighborhood: 'street' };
 const typeOf = loc => VENUES[loc] ? loc : ALIAS[loc] ?? (loc.startsWith('school/') ? 'school' : loc.startsWith('university/') ? 'university' : null);
 const FAMILY = 'Amsel|Barlow|Bellamy|Birch|Castellan|Conti|Dahl|Dover|Ekberg|Farrow|Fontaine|Hale|Holm|Kaplan|Lacroix|Larkin|Lindqvist|Marsh|Mercer|Moreno|Novak|Okafor|Olsen|Paloma|Quinn|Rossi|Sato|Thorne|Varga|Wren|Yilmaz|Zeller'.split('|');
 const SAINTS = 'Agnes|Bruno|Clara|Dunstan|Elmo|Felix|Hilda|Ivo|Martha|Oswald|Swithin|Ursula|Vitus|Winifred'.split('|');

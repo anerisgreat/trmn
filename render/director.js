@@ -1,6 +1,6 @@
 // director.js — stages one schedule entry at a time: set, light, cast, cameras. Knows nothing about UI.
 import * as THREE from 'three';
-import { bake, disposeTree, box, ball, cyl, group, at, live, PAL } from './kit.js';
+import { bake, bakeSteps, disposeTree, box, ball, cyl, group, at, live, beam, PAL } from './kit.js';
 import { childSeat } from './props.js';
 import { makeRng, getDay, peopleOn, HOBBIES } from '../life.js';
 import { generateLocationProps } from '../locations.js';
@@ -17,7 +17,7 @@ let SETS = {}, CH = {};
 export async function loadStage() {
   const [ch, ex, ...sets] = await Promise.all(['./characters.js', './sets/_example.js',
     './sets/home.js', './sets/travel.js', './sets/civic.js', './sets/work.js', './sets/leisure.js', './sets/nature.js',
-    './sets/town.js', './sets/outdoors.js', './sets/homeplus.js'].map(load));
+    './sets/town.js', './sets/outdoors.js', './sets/homeplus.js', './sets/studio.js'].map(load));
   CH = ch; SETS = Object.assign({}, ex.SETS, ...sets.map(m => m.SETS));
   return { sets: Object.keys(SETS), characters: !!ch.makeCharacter };
 }
@@ -57,18 +57,26 @@ export function isAround(p, day) {
 }
 const starts = (p, ...k) => k.some(x => p.id.startsWith(x));
 
-function resolveToken(token, life, day, rng, used) {
+function resolveToken(token, life, day, rng, used, home = false) {
   const now = peopleOn(life, day), free = list => list.filter(p => p && !used.has(p.id));
-  const take = (list, n = 1) => { const out = []; list = free(list); while (out.length < n && list.length) out.push(list.splice((rng() * list.length) | 0, 1)[0]); return out; };
+  const meant = new Set((life.eventLog.get(day) || []).map(e => e.personId)), first = list => [...list.filter(p => meant.has(p.id)), ...list.filter(p => !meant.has(p.id))];      // whom today is about
+  const take = (list, n = 1) => { const it = free(list).filter(p => meant.has(p.id)); if (it.length) return [...it, ...free(list).filter(p => !meant.has(p.id))].slice(0, n); const out = []; list = free(list); while (out.length < n && list.length) out.push(list.splice((rng() * list.length) | 0, 1)[0]); return out; };
   // children on screen are the ones who still live at home, youngest first
   const kids = free(now.children).sort((a, b) => b.birthDay - a.birthDay), young = kids.filter(p => p.leftHomeOnDay ? day < p.leftHomeOnDay : ageOn(p, day) < 19);
   const near = (list, n) => { const me = day / YEAR, close = free(list).filter(p => Math.abs(ageOn(p, day) - me) < 6); return take(close.length >= n ? close : list, n); };
+  if (token.startsWith('id:')) { const p = life.people.get(token.slice(3)); return p && p.birthDay <= day && p.deathDay > day ? free([p]) : []; }
   switch (token) {
     case 'spouse': case 'partner': return free([now.spouse || now.partner]);
-    case 'child': return (young.length ? young : kids).slice(0, 1);
-    case 'children': return (young.length ? young : kids).slice(0, 3);
-    case 'parent': return take(now.parents);
-    case 'parents': return free(now.parents);
+    case 'child': return first(kids.some(p => meant.has(p.id)) || !young.length ? kids : young).slice(0, 1);
+    case 'children': return first(kids.some(p => meant.has(p.id)) || !young.length ? kids : young).slice(0, 3);
+    // Parents who live apart take turns: the other one has every second weekend.
+    case 'parents': case 'parent': {
+      const gone = now.parents.filter(p => p.livesApartSince < day), away = Math.floor(day / 7) % 2 && day % 7 > 4;
+      const list = gone.length && home && day < 19 * YEAR ? now.parents.filter(p => gone.includes(p) === !!away || now.parents.length < 2) : now.parents;
+      return token === 'parents' ? free(list) : take(list);
+    }
+    case 'mother': case 'father': return free(now.parents.filter(p => p.id === token));
+    case 'great_grandchild': return take(now.greats);
     case 'sibling': return take(now.siblings);
     case 'grandparent': return take(now.grandparents);
     case 'grandchild': return take(now.grandchildren);
@@ -98,7 +106,7 @@ const REGULARS = {
   vet: ['adult', 'elder'], dentist: ['adult', 'child'], daycare: ['toddler', 'child', 'toddler', 'child'], bowling: ['teen', 'adult', 'adult'], ice_rink: ['skier', 'child', 'teen', 'adult'], karaoke: ['adult', 'student', 'punk'],
   dance_studio: ['dancer', 'dancer', 'teen'], pottery_studio: ['adult', 'hippie'], climbing_gym: ['climber', 'climber', 'teen'], theatre: ['dancer', 'singer', 'adult', 'elder', 'adult'], nightclub: ['punk', 'student', 'goth', 'adult'],
   city_square: ['tourist', 'office_worker', 'street_performer', 'elder', 'delivery_rider'], fire_station: ['firefighter', 'firefighter'], warehouse: ['builder', 'driver', 'builder'], call_center: ['office_worker', 'office_worker', 'office_worker', 'office_worker'],
-  mechanic: ['adult'], aquarium: ['tourist', 'child', 'elder'], observatory: ['adult', 'child'], polling_station: ['adult', 'elder'], police_station: ['police', 'police'],
+  ambulance: ['paramedic', 'paramedic'], mechanic: ['adult'], aquarium: ['tourist', 'child', 'elder'], observatory: ['adult', 'child'], polling_station: ['adult', 'elder'], police_station: ['police', 'police'],
 };
 // Jobs done from the staff side of a set: [star's mark, then who comes first], as indices into
 // marks.others; -1 is the set's main mark (the customer's, pupil's or patient's place).
@@ -142,6 +150,15 @@ function companionPose(mark, mainPose, i, rng, tone) {
   if (tone < 0) return rng() < 0.3 ? 'cry' : 'idle';
   return i === 0 ? 'talk' : ['idle', 'talk', 'idle', 'phone'][(rng() * 4) | 0];
 }
+
+const stepladder = () => group([-0.24, 0.24].map(x => [beam([x * 1.15, 0, 0], [x, 2.7, 0.1], 0.05, PAL.steel), beam([x * 1.2, 0, 1.05], [x, 2.7, 0.16], 0.04, PAL.steel)]), [0, 1, 2, 3, 4, 5, 6].map(i => box(0.5, 0.035, 0.1, i === 6 ? PAL.coral : PAL.fog, 0, 0.36 + i * 0.38, 0.03 + i * 0.012)), beam([-0.25, 1.3, 0.05], [-0.25, 1.3, 0.62], 0.015, PAL.char), beam([0.25, 1.3, 0.05], [0.25, 1.3, 0.62], 0.015, PAL.char));
+const cushions = () => group([[0, PAL.coral], [1, PAL.butter], [2, PAL.teal]].map(([i, c]) => box(0.85 - i * 0.06, 0.24, 0.5, c, (i % 2 - 0.5) * 0.06, i * 0.25, 0.28)));
+/** Two trestles, and on them the shelf of the title: two sides, two boards, and the third at an angle. */
+const brokenShelf = () => group([-0.5, 0.5].map(x => [box(0.06, 0.6, 0.4, PAL.walnut, x, 0, 0.1), box(0.1, 0.05, 0.5, PAL.walnut, x, 0.6, 0.1)]), box(1.3, 0.045, 0.42, PAL.oak, 0, 0.65, 0.1), box(0.9, 0.04, 0.24, PAL.sand, 0, 0.7, 0.12), [-0.45, 0.45].map(x => box(0.04, 0.5, 0.24, PAL.honey, x, 0.7, 0.12)), box(0.88, 0.03, 0.24, PAL.sand, 0, 0.93, 0.12), beam([-0.43, 1.12, 0.12], [0.43, 1.22, 0.12], 0.035, PAL.sand), box(0.16, 0.08, 0.1, PAL.coral, 0.56, 0.7, -0.02));
+
+/** A table on the road with a cloth, plates, cakes and a string of flags. */
+const longTable = () => group(box(3.4, 0.05, 0.75, PAL.white, 0, 0.7, 0), box(3.42, 0.28, 0.77, PAL.white, 0, 0.45, 0), [-1.5, 1.5].map(x => box(0.07, 0.5, 0.6, PAL.oak, x, 0, 0)), [-1.3, -0.65, 0, 0.65, 1.3].map((x, i) => [cyl(0.13, 0.13, 0.02, PAL.mint, x, 0.75, 0.2, 10), i % 2 ? cyl(0.17, 0.17, 0.12, PAL.coral, x, 0.76, -0.12, 10) : cyl(0.06, 0.05, 0.22, PAL.butter, x, 0.76, -0.12, 8)]), [-1, 1].map(x => box(0.05, 2.5, 0.05, PAL.oak, x * 1.75, 0, -0.3)), beam([-1.75, 2.45, -0.3], [1.75, 2.45, -0.3], 0.015, PAL.char), Array.from({ length: 11 }, (_, i) => box(0.18, 0.2, 0.015, [PAL.coral, PAL.butter, PAL.teal][i % 3], -1.6 + i * 0.32, 2.23, -0.3)));
+const danceFloor = rng => group(ball(0.34, 0xe6eef2, 0, 3.15, -0.4, 1, { glow: 0.5 }), box(0.02, 0.6, 0.02, PAL.char, 0, 3.45, -0.4), Array.from({ length: 26 }, () => box(0.24, 0.006, 0.24, [0xffd28a, 0xff9fb0, 0x9fe0ff, 0xc9b0ff][(rng() * 4) | 0], (rng() - 0.5) * 6.5, 0.012, (rng() - 0.5) * 4.5, { glow: 0.8 })), [-3.4, 3.4].map((x, k) => [0, 1, 2].map(i => ball(0.17, [PAL.coral, PAL.butter, PAL.teal][(i + k) % 3], x + (i - 1) * 0.22, 1.7 + (i % 2) * 0.3, -1.6, 1))));
 
 function dummy() {                       // only until characters.js can be loaded
   const g = group(box(0.4, 0.62, 0.24, 0x4d6d92, 0, 0.78), box(0.36, 0.78, 0.2, 0x33302f), ball(0.2, 0xd9a27a, 0, 1.6), cyl(0.21, 0.2, 0.1, 0x5b4232, 0, 1.7)), root = group(g);
@@ -233,20 +250,20 @@ export class Director {
     const home = safe(() => homeOn(life, day), null), props = generateLocationProps(entry.location, seed, state, life.eventLog, home), place = entry.location.startsWith('home') ? null : safe(() => placeFor(life, day, entry.location), null);
     const cars = safe(() => vehiclesOn(life, day), []), key = entry.location.startsWith('home') ? home?.key : place?.key, hobby = (id, skill) => id ? { id, name: HOBBIES[id], skill: skill ?? 30 } : null;
     const ctx = { id: entry.location, sceneId: entry.sceneId, seed, rng: makeRng(seed, 410000 + strHash(entry.location + (key ?? '')) % 90000), hour, clock, night, dusk, season, weather,
-      skyColor: skyColorAt(hour, weather), wall: props.wallColor, floor: props.floorColor, accent: props.accent, state,
+      weekday: day % 7, skyColor: skyColorAt(hour, weather), wall: props.wallColor, floor: props.floorColor, accent: props.accent, state,
       temp: wx.temp, wind: wx.wind, storm: wx.storm, snowDepth: wx.snowDepth, wet: wx.wet, phase: World.phaseOf(seed, day), climate: World.climateOf(seed),
       meal: safe(() => mealFor(life, day, slot, entry), null), vehicles: cars, vehicle: cars[0] || null, homeInfo: home, place, keepsakes: safe(() => keepsakesOn(life, day), []),
       hobby: hobby(state.hobby, state.hobbySkill), hobby2: hobby(state.hobby2), walking: WALKING[entry.pose] ? { speed: WALKING[entry.pose], pose: entry.pose } : null };
     yield;
     let set;
     try { set = SETS[loc](ctx); } catch (e) { console.warn('[director] set failed:', loc, e); set = SETS['example/lounge'](ctx); }
-    yield; const root = group(set.group); bake(set.group); root.updateMatrixWorld(true);
+    yield; const root = group(set.group); yield* bakeSteps(set.group); yield; root.updateMatrixWorld(true); yield;
     let ride = null; set.group.traverse(o => { if (o.userData.ride) ride = o; });
     const sky = { hour, weather, indoor: !!set.indoor, wx, phase: ctx.phase, season, show: /northern_lights|aurora/.test(entry.sceneId) ? 'aurora' : /meteor/.test(entry.sceneId) ? 'meteors' : /eclipse/.test(entry.sceneId) ? 'eclipse' : null }, light = lightAt(hour, weather);
     const rng = makeRng(seed, 700000 + day * 3 + (entry.slot ?? slot) * 7), extraRng = makeRng(seed, 900000 + day * 5 + (entry.slot ?? slot));
     const st = this.half = { root, sky, rng, set, ride, actors: [], cams: [], ctx, entry, day, slot, loc, light, t: 0 };
     yield; yield* this._cast(st, life, day, entry, rng, extraRng, tone);
-    yield; this._motion(st, rng);
+    yield; this._motion(st, rng); this._angle(st);
     for (const a of st.actors) { a.c.update(0.4, 0.016); a.c.group.updateMatrixWorld(true); }
     set.animate?.(0.1, 0.016);
     yield* this._cameras(st, rng);
@@ -297,11 +314,20 @@ export class Director {
     const wear = { masterSeed: life.masterSeed, scene: entry.sceneId, location: entry.location, season: ctx.season, weather: ctx.weather, people: life.people, state: ctx.state, temp: ctx.temp, wind: ctx.wind, precip: ctx.weather === 'rain' || ctx.weather === 'snow' ? 1 : 0, snowDepth: ctx.snowDepth, hobby: ctx.hobby?.id, climate: ctx.climate.id, night: ctx.night, hi: safe(() => World.dayWeather(ctx.seed, day).hi, ctx.temp), had: hadBy(life, day) };
     const tokens = [...(entry.cast || [])];
     // Behind the scenes the star is not in shot: the first extra takes the lead.
+    // At home there is seldom a bed at hand: who dies there lies on the sofa or the floor, eyes closed.
+    const fallen = /^final_(collapse|death_home)$/.test(entry.sceneId || '') && kind(main) !== 'lie'; if (fallen) main = this._rest(main, others, entry.sceneId === 'final_death_home');
     const me = entry.absent ? build(() => actor(CH.specForExtra((tokens.shift() || 'extra:director_man').replace('extra:', ''), extraRng, wear)), 'lead')
       : build(() => actor(CH.specForProtagonist({ ...wear, traits: life.traits, day })), 'protagonist');
-    const a0 = add(me, main, inCar && !rides && wanted === 'sit' ? 'sit_drive' : poseOn(main, rides && wanted === 'sit_drive' ? 'sit' : wanted), { main: true, star: !entry.absent, name: entry.absent ? 'crew' : life.name.first });
+    // Nobody climbs or hammers thin air: what the scene needs stands in front of the star.
+    const bring = (thing, d) => st.root.add(at(bake(thing), main.x + Math.sin(main.ry || 0) * d, main.y > 0 ? main.y : 0, main.z + Math.cos(main.ry || 0) * d, main.ry || 0));
+    if (wanted === 'climb' && !/climbing|mountain|cliff/.test(entry.location)) bring(starAge < 6 ? cushions() : stepladder(), 0.45);
+    if (entry.sceneId === 'street_party_tables') bring(longTable(), 1.05);
+    if (/^school_dance/.test(entry.sceneId)) st.root.add(at(bake(danceFloor(rng)), 0, 0, 0));
+    if (entry.sceneId === 'fix_something') bring(brokenShelf(), 0.62);
+    const a0 = add(me, main, inCar && !rides && wanted === 'sit' ? 'sit_drive' : fallen ? 'sleep' : poseOn(main, rides && wanted === 'sit_drive' ? 'sit' : wanted), { main: true, star: !entry.absent, name: entry.absent ? 'crew' : life.name.first });
     if (rides) buckle(main, starAge);
-    const s = ctx.state;
+    // Moods wander through the day: a good hour and a flat one, slower in the morning.
+    const s = { ...ctx.state, happiness: (ctx.state.happiness ?? 55) + 18 * Math.sin(day * 2.4 + (entry.slot ?? slot) * 0.13) + 9 * Math.sin(day + (entry.slot ?? slot) * 0.41) - ((entry.slot ?? slot) < 6 ? 8 : 0) - (/^(work_|commute)/.test(entry.sceneId || '') ? 5 : 0) };
     me.setExpression(tone <= -2 ? 'sad' : tone >= 2 ? 'happy' : { cry: 'sad', sleep: 'sleepy', sick: 'sick', cheer: 'happy', dance: 'happy', hug: 'love' }[wanted] || (s.sick ? 'sick' : (s.happiness ?? 55) > 68 ? 'happy' : (s.happiness ?? 55) < 25 ? 'sad' : 'neutral'));
 
     // Living people first, then stand-ins and the extras that the place needs.
@@ -321,7 +347,7 @@ export class Director {
       if (posts.some(p => !p.taken && token === 'extra:' + p.role && (p.taken = true))) continue;
       if (entry.sceneId === 'breakup_talk' && token === 'extra:adult') { const ex = resolveToken('partner', life, day, rng, used)[0] || resolveToken('partner', life, Math.max(0, day - 1), rng, used)[0]; if (ex) { used.add(ex.id); cast.push({ person: ex }); continue; } }
       if (token.startsWith('extra:')) { cast.push({ extra: token.slice(6) }); continue; }
-      let got = resolveToken(token, life, day, rng, used);
+      let got = resolveToken(token, life, day, rng, used, entry.location.startsWith('home'));
       if (!got.length && /^parting_/.test(entry.sceneId)) for (let b = 1; b <= 45 && !got.length && day > b; b++) got = resolveToken(token, life, day - b, rng, used);   // on paper the partner is gone already
       for (const p of got) { used.add(p.id); cast.push({ person: p }); }
       if (!got.length && STAND_IN[token]) for (let i = 0; i < (token === 'friends' ? 2 : 1); i++) cast.push({ extra: ctx.state.age < 13 ? 'child' : ctx.state.age < 19 ? 'teen' : STAND_IN[token] });
@@ -359,13 +385,13 @@ export class Director {
       if (isPet) {
         const c = build(() => CH.makePet(p.species || 'dog', makeRng(p.seed, 1), { age: ageOn(p, day) }), 'pet');
         const f = V(Math.sin(a0.ry), 0, Math.cos(a0.ry)), side = kind(main) === 'stand' ? 0.8 : 1.15;
-        add(c, { x: main.x + side * f.z + f.x * 0.5, z: main.z - side * f.x + f.z * 0.55, ry: a0.ry - 0.5 }, 'idle', { pet: true, name: p.name });
+        add(c, { x: main.x + side * f.z + f.x * 0.5, z: main.z - side * f.x + f.z * 0.55, ry: a0.ry - 0.5 }, 'idle', { pet: true, name: p.name, id: p.id });
         continue;
       }
       if (inArms(m)) {
         const free = a => a && !a.holding, h = [starAge >= 12 && !entry.absent ? a0 : null, ...st.actors.filter(a => a.adult)].find(free) || a0;
         if (!free(h)) continue; const c = build(() => actor(CH.specForPerson(p, day, wear)), p.id);
-        add(c, hold(h, c), 'sleep', { extra: false, held: true, name: p.name?.first || p.name, role: p.role });
+        add(c, hold(h, c), 'sleep', { extra: false, held: true, id: p.id, name: p.name?.first || p.name, role: p.role });
         continue;
       }
       if (i >= others.length) continue;
@@ -375,8 +401,8 @@ export class Director {
       const mark = others[i], c = build(() => p ? actor(CH.specForPerson(p, m.onDay ?? day, wear))
         : actor(m.spec || CH.specForExtra(m.extra, extraRng, wear)), p?.id || m.extra);
       if (inCar) buckle(mark, p ? age : m.extra === 'child' ? 8 : 30);
-      const pose = inCar ? (mark === wheel ? 'sit_drive' : 'sit') : age < 1 ? 'crawl' : companionPose(mark, wanted, i, rng, tone);
-      const a = add(c, mark, pose, { extra: !p, adult: age >= 18 && m.extra !== 'child' && m.extra !== 'teen', name: p ? (p.name?.first || p.name) : null, role: p?.role || m.extra });
+      const pose = st.loc === 'show/portrait' ? (kind(mark) === 'sit' ? 'sit' : age < 1 ? 'crawl' : 'idle') : inCar ? (mark === wheel ? 'sit_drive' : 'sit') : age < 1 ? 'crawl' : companionPose(mark, wanted, i, rng, tone);
+      const a = add(c, mark, pose, { extra: !p, adult: age >= 18 && m.extra !== 'child' && m.extra !== 'teen', id: p?.id, name: p ? (p.name?.first || p.name) : null, role: p?.role || m.extra });
       if (tone < 0) c.setExpression('sad'); else if (tone > 0 || ['cheer', 'dance'].includes(wanted)) c.setExpression('happy');
       if (i === 0) st.partner = a;
       i++;
@@ -393,7 +419,7 @@ export class Director {
     // The star is the baby: the first grown-up takes its place and holds it, unless it lies in a cot or plays on the floor.
     const small = day / YEAR < 1.2, nurse = small && !inCar && !entry.absent && kind(main) !== 'lie' && !['crawl', 'walk', 'run', 'cheer'].includes(wanted) && st.actors.find(a => a.adult && kind(a.mark) !== 'lie');
     if (nurse) {
-      Object.assign(nurse, { mark: main, x: main.x, z: main.z, y: main.y || 0, ry: main.ry || 0 }); nurse.c.group.position.set(nurse.x, nurse.y, nurse.z); nurse.c.group.rotation.y = nurse.ry;
+      if (st.loc !== 'show/portrait') Object.assign(nurse, { mark: main, x: main.x, z: main.z, y: main.y || 0, ry: main.ry || 0 }); nurse.c.group.position.set(nurse.x, nurse.y, nurse.z); nurse.c.group.rotation.y = nurse.ry;
       const q = hold(nurse, me); Object.assign(a0, { mark: q, x: q.x, y: q.y, z: q.z, ry: q.ry, pose: 'sleep', held: true }); me.group.position.set(q.x, q.y, q.z); me.group.rotation.y = q.ry; me.setPose('sleep');
     }
     st.main = a0; if (small) st.partner = null;
@@ -412,7 +438,29 @@ export class Director {
     this.ray.set(V(p.x, 1.5, p.z), V(0, -1, 0)); this.ray.far = 3;
     const h = this.ray.intersectObject((this.half || this.stageNow).set.group, true)[0]; return h ? h.point.y : -9;
   }
+  /** Room for somebody to lie down: along the sofa, else on an empty piece of floor. */
+  _rest(main, others, sofa) {
+    const next = sofa && kind(main) === 'sit' && others.filter(o => kind(o) === 'sit' && Math.abs(o.z - main.z) < 0.25 && Math.abs(o.x - main.x) < 1.5).sort((a, b) => Math.abs(a.x - main.x) - Math.abs(b.x - main.x))[0];
+    if (next) return { x: (main.x + next.x) / 2, y: 0.5, z: main.z + 0.12, ry: Math.PI / 2, pose: 'lie' };
+    let best = null;
+    for (let z = 0.2; z <= 2.4; z += 0.3) for (let x = -2.4; x <= 2.4; x += 0.3) for (const ry of [1.35, 1.8]) {
+      const cost = Math.hypot(x - main.x, z - main.z) + Math.abs(x) * 0.2; if (best && cost >= best.cost) continue;
+      const s = Math.sin(ry), c = Math.cos(ry); let ok = true; for (let u = -1; u <= 1.01 && ok; u += 0.33) for (const v of [-0.3, 0, 0.3]) { const g = this._ground({ x: x + s * u + c * v, z: z + c * u - s * v }); if (g > 0.07 || g < -0.1) { ok = false; break; } }
+      if (ok) best = { cost, x, z, y: 0.02, ry, pose: 'lie' };
+    }
+    return best || { x: main.x + 0.2, y: 0.02, z: Math.min(main.z + 1.15, 1.6), ry: 1.25, pose: 'lie' };
+  }
+  /** Anglers: in a river they stand in the water and fish along it; elsewhere the float finds the water below. */
+  _angle(st) {
+    const all = st.actors.filter(a => a.pose === 'fish' && kind(a.mark) === 'stand'); if (!all.length) return;
+    if (st.entry.location === 'river') {
+      const x = st.main.x, bank = this._ground({ x, z: st.main.z }); let z = st.main.z; while (z > -8 && !(this._ground({ x, z }) < bank - 0.04 && this._ground({ x, z: z - 0.6 }) < bank - 0.04)) z -= 0.25;
+      if (z > -8) { const w = this._ground({ x, z: z - 0.5 }); all.forEach((a, i) => { const side = i % 2 ? 1 : -1; a.x = x + side * (0.5 + i * 0.25); a.z = z - 0.75 - i * 0.2; a.y = w - 0.4; a.ry = side * 1.2; a.fixed = true; a.c.group.position.set(a.x, a.y, a.z); a.c.group.rotation.y = a.ry; a.c.group.userData.water = 0.4; }); return; }
+    }
+    for (const a of all) { const g = this._ground({ x: a.x + Math.sin(a.ry) * 2.35 + Math.cos(a.ry) * 0.32, z: a.z + Math.cos(a.ry) * 2.35 - Math.sin(a.ry) * 0.32 }); a.c.group.userData.water = Math.min(0, Math.max(-1.6, g) - a.y); }
+  }
   _motion(st, rng) {
+    if (st.loc === 'show/portrait') { for (const a of st.actors) if (!a.pet) { a.c.still?.(); a.c.setExpression('happy'); } return; }        // hold still, please
     const m = st.main, set = st.set, occupied = (x0, x1, z, skip) => st.actors.some(a => !skip.includes(a) && Math.abs(a.z - z) < 0.55 && a.x > Math.min(x0, x1) - 0.4 && a.x < Math.max(x0, x1) + 0.4);
     if (set.walks) {                  // the world moves, the walkers stay in the picture
       const dir = set.walks.dir || 1, v = WALKING[m.pose] || 1.1; st.flow = -dir * v;
@@ -537,7 +585,7 @@ export class Director {
       this.sky.update(this.still ? 0 : this.t, this.camera);
     } else this._applyCamera(0);
     const U = this.post.uniforms; U.uTime.value = this.t + (this.snow || 0);
-    if (this.still) U.uFade.value = this.fade * this.fade * (3 - 2 * this.fade); else { U.uFade.value = 1; U.uStatic.value = Math.max(1 - this.fade, this.blip || 0); }
+    if (this.still) U.uFade.value = this.fade * this.fade * (3 - 2 * this.fade); else { U.uFade.value = 1; U.uStatic.value = Math.max(1 - this.fade, this.blip || 0); if (U.uStatic.value !== this.heard) this.onSnow?.(this.heard = U.uStatic.value); }
     this.renderer.info.reset(); this.post.render(this.scene, this.camera);
     this._pace(dt); return true;
   }
@@ -578,6 +626,12 @@ export class Director {
   talkers() { const s = this.stageNow; return s?.talks ? [s.main, s.partner].filter(a => a?.c.who).map(a => ({ who: a.c.who, main: !!a.main })) : []; }
   /** The star speaks (used by the talk box). */
   speak(on) { this.speaking = on; const c = this.stageNow?.chat; if (c?.a) { c.a.saying = false; c.a.c.say(false); c.a = null; c.wait = 1; } const m = this.stageNow?.main; if (m) { m.saying = on; m.c.say(on); this.wake = on ? 60 : 1; } }
+  /** The picture without static, drawn into a 2D canvas of w × h, whatever the shape of the window. */
+  snap(g, w, h) {
+    const R = this.renderer, ratio = R.getPixelRatio(); if (!this.stageNow) return;
+    R.setPixelRatio(1); R.setSize(w, h, false); this.camera.aspect = w / h; this.post.resize(); this._applyCamera(0); this.post.uniforms.uStatic.value = 0; this.post.uniforms.uFade.value = 1;
+    this.post.render(this.scene, this.camera); g.drawImage(R.domElement, 0, 0, w, h); R.setPixelRatio(ratio); this.resize();
+  }
   _pace(dt) {                            // step the resolution down on machines that cannot keep up
     if (document.hidden || dt >= 0.1) return;
     this.slow = this.slow * 0.97 + dt * 0.03;
@@ -587,7 +641,7 @@ export class Director {
   info() {
     const s = this.stageNow, m = this.renderer.info;
     return { location: s?.entry.location, set: s?.loc, sceneId: s?.entry.sceneId, day: s?.day, slot: s?.slot, hour: s?.ctx.hour, clock: s?.ctx.clock, weather: s?.ctx.weather, storm: s?.ctx.storm, wind: s?.ctx.wind, temp: s?.ctx.temp, place: s?.ctx.place?.name, meal: s?.ctx.meal, season: s?.ctx.season, night: s?.ctx.night, indoor: !!s?.set.indoor,
-      camera: s?.cams[this.camI]?.name, cameras: s?.cams.map(c => c.name), cast: s?.actors.map(a => ({ role: a.main ? (a.star ? 'star' : 'crew') : a.role || 'pet', name: a.name, pose: a.pose })),
+      camera: s?.cams[this.camI]?.name, cameras: s?.cams.map(c => c.name), cast: s?.actors.map(a => ({ role: a.main ? (a.star ? 'star' : 'crew') : a.role || 'pet', name: a.name, pose: a.pose, id: a.id, pet: !!a.pet, age: a.c.who?.age, male: a.c.who?.male })),
       memory: { ...m.memory }, programs: m.programs?.length, calls: m.render.calls, triangles: m.render.triangles };
   }
 }

@@ -14,8 +14,9 @@ import { shard, summarize, aggregate, parseArgs } from '../stats.mjs';
 const PERCENT = ['HEALTH', 'INCOME', 'LONELY', 'WEALTH', 'DEBT', 'HAPPY', 'STRESS', 'FITNESS', 'FAME', 'KNOWLEDGE', 'CREATIVITY', 'KARMA', 'HOBBY_SKILL', 'COOKING', 'BOND', 'PURPOSE'].map(k => [k, F[k], 100]);
 const RANGES = [...PERCENT, ['EDU', F.EDU, 6], ['JOB_TIER', F.JOB_TIER, 4], ['JOB_CAT', F.JOB_CAT, 4], ['HOUSING', F.HOUSING, 5], ['PET', F.PET, 3],
   ['HOBBY', F.HOBBY, HOBBIES.length - 1], ['HOBBY2', F.HOBBY2, HOBBIES.length - 1], ['FRIENDS', F.FRIENDS, 30], ['CHILDREN', F.CHILDREN, 20], ['GRANDCHILDREN', F.GRANDCHILDREN, 60], ['COUNTRIES', F.COUNTRIES, 200]];
-const DEATHS = new Set(['family_member_death', 'partner_death', 'friend_death', 'pet_death']);
-const BIRTHS = new Set(['sibling_born', 'first_child', 'subsequent_child', 'grandchild_born']);
+const DEATHS = new Set(['family_member_death', 'partner_death', 'friend_death', 'pet_death', 'child_death']);
+const MOURNING = new Set(['funeral', 'remembrance']);        // the dead are visited: these need somebody who has died
+const BIRTHS = new Set(['sibling_born', 'first_child', 'subsequent_child', 'grandchild_born', 'great_grandchild_born']);
 const NEEDS_PERSON = Object.entries(EVENT_INFO).filter(([, e]) => e.headline.includes('{person}')).map(([id]) => id);
 
 // Events that wait for their weather: it must be out there on that day.
@@ -52,6 +53,7 @@ function check(seed, life) {
       const p = people.get(e.personId);
       if (!p) { bad.add(`${e.id} names an unknown person`); continue; }
       if (p.birthDay > d) bad.add(`${e.id} involves an unborn person`);
+      if (MOURNING.has(e.id)) { if (!(p.deathDay < d)) bad.add(`${e.id} for somebody who is alive`); continue; }
       if (DEATHS.has(e.id) ? p.deathDay !== d : p.deathDay <= d) bad.add(`${e.id} involves a dead person or the wrong day`);
       if (BIRTHS.has(e.id) && p.birthDay !== d) bad.add(`${e.id} is not on the birth day`);
       if (p.metOnDay > d) bad.add(`${e.id} involves someone not met yet`);

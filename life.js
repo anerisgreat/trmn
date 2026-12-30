@@ -38,7 +38,7 @@ function makeNpcRng(seed) {
 }
 
 // Offsets of makeRng(masterSeed, n) used here:
-//   0–36500 daily draws   -1 traits   -2 family layout   -3 life plan (childhood dates, wishes)   -4 goals, quirks, season 2 dates
+//   -6 family life of season 3   0–36500 daily draws   -1 traits   -2 family layout   -3 life plan (childhood dates, wishes)   -4 goals, quirks, season 2 dates
 // NPC streams are salted seeds, see SALT.
 const SALT = {
   mother: 0x00010000, father: 0x00020000,
@@ -47,7 +47,7 @@ const SALT = {
   sibling: 0x00070000,            // + index * 0x10000 (up to 3)
   self: 0x000b0000,               // protagonist's own name
   friend: 0x01000000, child: 0x02000000, partner: 0x03000000,   // + lifetime index
-  coworker: 0x04000000, pet: 0x05000000, grandchild: 0x06000000, aptitude: 0x07000000 /* + hobby */, late: 0x08000000,   // events that wait for their weather
+  coworker: 0x04000000, pet: 0x05000000, grandchild: 0x06000000, aptitude: 0x07000000 /* + hobby */, late: 0x08000000, great_grandchild: 0x09000000,   // late: events that wait for their weather
 };
 
 function deriveNpcSeed(masterSeed, salt) {
@@ -579,6 +579,43 @@ const INFO = {
   old_letter_found:      ['Old Letter', 'growth', '✉️', 1, 'A letter falls out of a book, and {name} sits down'],
   memoir:                ['Memoir', 'growth', '📔', 2, '{name} writes it all down. The producers read it twice'],
   // the show leaks through
+  // Season 3: what families and years do
+  funeral:               ['Funeral', 'family', '🕯️', -2, '{name} brings flowers for {person}'],
+  child_death:           ['Losing a Child', 'family', '🥀', -2, '{name} loses {person}'],
+  remembrance:           ['A Day to Remember', 'family', '🌼', -1, '{name} visits {person}, and tells the news'],
+  parents_divorce:       ['Two Homes', 'childhood', '🏘️', -2, "{name}'s parents go separate ways"],
+  parent_new_partner:    ['A New Face at Breakfast', 'childhood', '🥣', 0, 'Somebody new makes the pancakes, and {name} watches closely'],
+  parent_job_loss:       ['Tighter at Home', 'childhood', '🧾', -1, "One of {name}'s parents is home very early"],
+  home_alone:            ['Home Alone', 'childhood', '🔑', 1, '{name} has the whole house, and every light on'],
+  paper_round:           ['Paper Round', 'childhood', '🗞️', 1, '{name} earns the first money of a lifetime before breakfast'],
+  favourite_teacher:     ['A Good Teacher', 'school', '🍎', 1, 'Somebody at school notices {name}'],
+  school_dance:          ['School Dance', 'school', '🪩', 1, '{name} stands by the wall for an hour, then does not'],
+  best_friend:           ['Best Friends', 'childhood', '🤞', 2, '{name} and {person} swear it, with spit'],
+  sibling_wedding:       ["A Sibling's Wedding", 'family', '💐', 2, '{person} gets married, and {name} has to hold a speech'],
+  niece_nephew_born:     ['A New Generation', 'family', '🧸', 1, '{person} has a baby, and {name} gets a new title'],
+  sibling_fallout:       ['Not Speaking', 'family', '🧊', -1, '{name} and {person} stop speaking'],
+  sibling_peace:         ['Speaking Again', 'family', '🫖', 1, '{name} and {person} speak again, about the weather at first'],
+  parent_care:           ['Looking After a Parent', 'family', '🧦', -1, 'The roles turn round: {name} looks after {person}'],
+  child_first_steps:     ['Off They Go', 'family', '👣', 2, '{person} lets go of the table and walks to {name}'],
+  child_learns_bike:     ['Do Not Let Go', 'family', '🚲', 1, '{name} lets go of the saddle, and {person} does not notice'],
+  great_grandchild_born: ['Great-grandchild Born', 'family', '👶', 2, '{name} meets {person}: four generations in one room'],
+  friend_quarrel:        ['A Quarrel', 'social', '💢', -1, '{name} says something to {person} that cannot be unsaid'],
+  street_party:          ['Street Party', 'social', '🎏', 1, 'Tables on the road: {name} finally learns the names of the neighbours'],
+  honeymoon:             ['Honeymoon', 'love', '🌅', 2, 'Ten days, one suitcase, no plans: {name} and {person} go away'],
+  silver_wedding:        ['Silver Wedding', 'love', '🥈', 2, 'Twenty-five years: {name} and {person} dance to the same song'],
+  golden_wedding:        ['Golden Wedding', 'love', '🥇', 2, 'Fifty years: {name} and {person}, still taking turns'],
+  proposal_rejected:     ['Not Yet', 'love', '💍', -2, '{name} asks. {person} needs time'],
+  coming_out:            ['Telling Them', 'love', '🌈', 2, '{name} tells the family who they love'],
+  big_birthday:          ['A Big Birthday', 'family', '🎂', 2, '{name} turns {age}'],
+  bad_boss:              ['An Impossible Boss', 'career', '🌩️', -1, '{name} counts to ten, in the corridor'],
+  business_trip:         ['Business Trip', 'career', '🧳', 0, 'Two nights in a hotel with a very small kettle: {name} travels for work'],
+  reply_all:             ['Reply All', 'career', '📧', -1, '{name} answers one person, and four hundred others'],
+  first_day_retired:     ['The First Monday', 'career', '🪴', 0, 'The alarm does not ring, and {name} is up at six'],
+  first_vote:            ['First Vote', 'growth', '🗳️', 1, '{name} votes for the first time, and folds it wrong'],
+  stops_driving:         ['Handing Over the Keys', 'growth', '🗝️', -1, '{name} drives home for the last time'],
+  wisdom_teeth:          ['Wisdom Teeth', 'health', '🦷', -1, '{name} speaks very slowly for three days'],
+  locked_out:            ['Locked Out', 'trouble', '🚪', -1, 'The door falls shut: {name} is on the wrong side of it'],
+  stuck_in_lift:         ['Between Two Floors', 'trouble', '🛗', 0, '{name} gets to know four strangers very well'],
   studio_light_falls:    ['Falling Light', 'surreal', '💡', 0, 'A studio light labelled SIRIUS falls out of a clear sky near {name}'],
   deja_vu_day:           ['Deja Vu', 'surreal', '🔁', 0, '{name} sees the same dog pass three times'],
   radio_glitch:          ['Radio Glitch', 'surreal', '📻', 0, "The car radio describes {name}'s every turn"],
@@ -660,7 +697,7 @@ function kindOf(role) {
  * partner and spouse are the same person under two ids once married; only one is ever returned.
  */
 export function peopleOn(life, day) {
-  const out = { spouse: null, partner: null, parents: [], siblings: [], grandparents: [], children: [], grandchildren: [],
+  const out = { spouse: null, partner: null, parents: [], siblings: [], grandparents: [], children: [], grandchildren: [], greats: [],
     friends: [], coworkers: [], pet: null };
   for (const p of life.people.values()) {
     if (p.birthDay > day || p.deathDay <= day || p.metOnDay > day) continue;
@@ -670,6 +707,7 @@ export function peopleOn(life, day) {
     else if (kind === 'sibling') out.siblings.push(p);
     else if (kind === 'child') out.children.push(p);
     else if (kind === 'grandchild') out.grandchildren.push(p);
+    else if (kind === 'great_grandchild') out.greats.push(p);
     else if (kind === 'friend') out.friends.push(p);
     else if (kind === 'coworker') out.coworkers.push(p);
     else if (kind === 'spouse' || kind === 'partner' || kind === 'pet') out[kind] = p;
@@ -753,6 +791,15 @@ for (const [id, fx] of Object.entries({
   first_job: { pur: 6 }, job_loss: { pur: -11 }, big_project: { pur: 5 }, volunteer_work: { pur: 3 }, spiritual_awakening: { pur: 15 }, midlife_crisis: { pur: -15 }, lifelong_dream: { pur: 16 }, burnout: { pur: -12 }, affair: { bond: -8 },
   reconciliation: { bond: 6 }, child_leaves_home: { bond: -4, pur: -5 }, grandchild_born: { bond: 6, pur: 5 }, move_city: { bond: -5 }, start_business: { pur: 9 }, business_failure: { pur: -12 }, sibling_born: { bond: 2 },
 })) EFFECTS[id] = { ...EFFECTS[id], ...fx };
+Object.assign(EFFECTS, {
+  funeral: { hap: -5, lon: -3, bond: 3 }, child_death: { pur: -26, bond: -4, hp: -6 }, remembrance: { hap: -2, bond: 2, pur: 1 }, parents_divorce: { hap: -16, str: 13, lon: 7, bond: -13 }, parent_new_partner: { str: 4, bond: 2 },
+  parent_job_loss: { hap: -5, str: 6 }, home_alone: { hap: 4, pur: 2 }, paper_round: { hap: 3, fit: 2, pur: 3 }, favourite_teacher: { hap: 6, kno: 5, pur: 6 }, school_dance: { hap: 5, lon: -3 }, best_friend: { hap: 9, lon: -12 },
+  sibling_wedding: { hap: 7, bond: 6 }, niece_nephew_born: { hap: 5, bond: 5 }, sibling_fallout: { hap: -7, bond: -9, str: 4 }, sibling_peace: { hap: 8, bond: 9 }, parent_care: { str: 10, bond: 5, pur: 4, hap: -3 },
+  child_first_steps: { hap: 9, bond: 5, pur: 3 }, child_learns_bike: { hap: 6, bond: 4 }, great_grandchild_born: { hap: 11, bond: 6, pur: 6, lon: -6 }, friend_quarrel: { hap: -5, lon: 4, str: 4 }, street_party: { hap: 6, lon: -8 },
+  honeymoon: { hap: 9, str: -14, wea: -1.5 }, silver_wedding: { hap: 10, bond: 6 }, golden_wedding: { hap: 13, bond: 8, pur: 5 }, proposal_rejected: { hap: -15, str: 8, lon: 6 }, coming_out: { hap: 11, str: -8, lon: -8, pur: 5 },
+  big_birthday: { hap: 5, lon: -4 }, bad_boss: { hap: -6, str: 10 }, business_trip: { str: 3, lon: 2 }, reply_all: { str: 8, hap: -3 }, first_day_retired: { pur: -3, str: -4 }, first_vote: { pur: 4, kar: 1 }, stops_driving: { hap: -6, pur: -5, lon: 3 },
+  wisdom_teeth: { hp: -3, hap: -3 }, locked_out: { str: 4 }, stuck_in_lift: { str: 3, lon: -2 },
+});
 // Pre-compile to flat [key, delta, ...] arrays: this runs for every event.
 const FX = Object.fromEntries(Object.entries(EFFECTS).map(([id, fx]) => [id, Object.entries(fx).flatMap(([k, v]) => [KEYS[k], v])]));
 
@@ -1115,6 +1162,26 @@ const HAZARDS = [
   { id: 'rescue', gap: 3000, ages: [12, 78], rate: (s, t) => 0.0022 * s.active * lean(t.agreeableness, 0.8) * (has(s, 14) || has(s, 19) ? 3 : 1) },
   { id: 'old_letter_found', gap: 2500, ages: [38, 96], rate: () => 0.011, run(sim, rng, e) { const p = pick(rng, [...sim.people.values()].filter(p => p.deathDay <= sim.d && p.deathDay > 0 && !p.species)); if (p) e.from = p.id; } },
   { id: 'memoir', once: true, ages: [60, 96], rate: s => (s.dementia ? 0 : 0.0035 + (skillIn(s, 33) > 40 ? 0.05 : 0) + (s.fame > 20 ? 0.03 : 0)) },
+  // ── Season 3 ─────────────────────────────────────────────────────────────────
+  { id: 'home_alone', once: true, ages: [9, 13.5], rate: () => 0.55 },
+  { id: 'paper_round', once: true, ages: [12.5, 17.5], rate: (s, t) => 0.11 * lean(t.conscientiousness, 1) },
+  { id: 'favourite_teacher', once: true, ages: [7, 17.8], rate: (s, t) => (inSchool(s) ? 0.06 * lean(t.openness, 1) : 0) },
+  { id: 'school_dance', gap: 500, ages: [12.4, 17], rate: (s, t) => (inSchool(s) ? 0.16 * lean(t.extraversion, 0.9) : 0) },
+  { id: 'best_friend', once: true, ages: [5, 14], rate: s => (s.friends.length ? 0.16 : 0), run: (sim, rng, e) => { e.personId = pick(rng, sim.s.friends); } },
+  { id: 'friend_quarrel', gap: 700, ages: [10, 85], rate: (s, t) => (s.friends.length ? 0.045 * lean(t.agreeableness, -1.2) : 0), run: (sim, rng, e) => { e.personId = pick(rng, sim.s.friends); } },
+  { id: 'sibling_fallout', gap: 4000, ages: [18, 80], rate: (s, t) => (s.sib && !s.feudSib ? 0.013 * lean(t.agreeableness, -1.2) * (s.familyBond < 55 ? 1.6 : 1) : 0), run: (sim, rng, e) => { e.personId = sim.s.feudSib = sim.s.sib; } },
+  { id: 'sibling_peace', gap: 300, ages: [18, 100], rate: s => (s.feudSib && since(s, ID.sibling_fallout) > 200 ? 0.22 : 0), run: (sim, rng, e) => { e.personId = sim.s.feudSib; sim.s.feudSib = null; } },
+  { id: 'parent_care', gap: 900, ages: [38, 78], rate: s => (s.oldParent ? 0.12 * (s.familyBond / 60) : 0), run: (sim, rng, e) => { e.personId = sim.s.oldParent; } },
+  { id: 'street_party', gap: 1500, ages: [4, 95], rate: s => (s.housing === 5 ? 0 : 0.03 * inSeason(s, MILD)) },
+  { id: 'proposal_rejected', gap: 2500, ages: [21, 60], rate: s => (s.inRelationship && !s.married && !s.engaged && s.day - s.relStart > 250 ? 0.035 : 0), run: (sim, rng, e) => { e.personId = sim.s.partnerId; } },
+  { id: 'bad_boss', gap: 1800, ages: [18, 66], rate: s => (working(s) && !s.business && s.jobTier < 4 ? 0.04 : 0) },
+  { id: 'business_trip', gap: 400, ages: [22, 66], rate: s => (working(s) && s.jobTier >= 2 && s.jobCategory !== 3 ? 0.13 * s.active : 0), run: (sim, rng, e) => { e.place = pick(rng, PLACES); } },
+  { id: 'reply_all', once: true, ages: [20, 66], rate: s => (working(s) && s.jobCategory === 2 ? 0.02 : 0) },
+  { id: 'first_vote', once: true, ages: [18, 27], rate: () => 0.4 },
+  { id: 'stops_driving', once: true, ages: [73, 97], rate: s => (s.license ? 0.05 + Math.max(0, s.y - 78) * 0.03 + (s.dementia ? 0.6 : 0) : 0), run(sim) { sim.s.license = false; } },
+  { id: 'wisdom_teeth', once: true, ages: [17, 29], rate: () => 0.055 },
+  { id: 'locked_out', gap: 1500, ages: [12, 92], rate: (s, t) => (s.housing === 5 ? 0 : 0.03 * lean(t.conscientiousness, -1.2)) },
+  { id: 'stuck_in_lift', once: true, ages: [6, 88], rate: () => 0.006 },
   { id: 'seen_that_extra', once: true, ages: [5, 100], rate: () => 0.0003 },
   { id: 'rain_only_here',  once: true, ages: [4, 100], rate: () => 0.0003 },
   { id: 'sky_tear',        once: true, ages: [5, 100], rate: () => 0.0003 },
@@ -1133,6 +1200,22 @@ function weighted(rng, list, weight) {
   let u = rng() * list.reduce((a, x) => a + weight(x), 0);
   return list.find(x => (u -= weight(x)) < 0) ?? list.at(-1);
 }
+
+// What an event brings with it later.
+const mourn = years => (sim, e) => {
+  if (e.attended === false) return; const p = sim.people.get(e.personId);
+  sim.at(sim.d + (/^(child|partner|spouse)/.test(p.role) ? 5 : 4), () => sim.log('funeral', p.id));
+  for (const n of years(p)) sim.at(sim.d + Math.round(n * YEAR), () => { if (!sim.s.dementia) sim.log('remembrance', p.id, { years: n }); });
+};
+const THEN = {
+  family_member_death: mourn(p => (p.role === 'mother' || p.role === 'father' ? [1] : [])), child_death: mourn(() => [1, 2, 5, 10, 20]), partner_death: mourn(() => [1, 5]), friend_death: mourn(() => []),
+  marry(sim, e) {
+    const s = sim.s, id = e.personId, on = sim.d, r = makeNpcRng(sim.people.get(id).seed ^ 0x51ce11), still = fn => () => { if (s.married && s.partnerId === id) fn(); };
+    if (s.wealthLevel > 20 && s.y < 75 && r() < 0.72) sim.at(on + 3, still(() => sim.log('honeymoon', id, { place: sim.abroad(r, 0.7) })));
+    sim.at(on + 25 * YEAR, still(() => sim.log('silver_wedding', id))); sim.at(on + 50 * YEAR, still(() => sim.log('golden_wedding', id)));
+  },
+  retirement_party(sim) { sim.at(sim.d + 7 - sim.d % 7, () => { if (sim.s.retired) sim.log('first_day_retired'); }); },
+};
 
 class Life {
   constructor(masterSeed, who = {}) {
@@ -1183,6 +1266,7 @@ class Life {
     this.generateFamily();
     this.planChildhood(plan);
     this.planDepth(makeRng(masterSeed, -4));
+    this.planFamily(makeRng(masterSeed, -6));
   }
 
   initialState(plan) {
@@ -1213,7 +1297,7 @@ class Life {
       count: new Int32Array(N_IDS), last: new Float64Array(N_IDS).fill(-1e9),
       hazard: { birth: 0, accident: 0, addiction: 0, cancer: 0, acute: 0, natural: 0 },
       eq: { fitness: 45, health: 80, stress: 10, lonely: 22, happy: 66, knowledge: 0, creativity: 10, karma: 50, wealth: parentWealth, skill: 0, cooking: 0, bond: 78, purpose: 50 },
-      nextFriend: 0, nextPartner: 0, nextSpouse: 0, nextCoworker: 0, nextPet: 0, nextGrandchild: 0,
+      nextFriend: 0, nextPartner: 0, nextSpouse: 0, nextCoworker: 0, nextPet: 0, nextGrandchild: 0, nextGreat: 0, sib: null, feudSib: null,
     };
   }
 
@@ -1240,6 +1324,7 @@ class Life {
     const fx = FX[id];
     if (fx) for (let i = 0; i < fx.length; i += 2) s[fx[i]] = clamp(s[fx[i]] + fx[i + 1], 0, 100);
     this.dirty = true;
+    THEN[id]?.(this, entry);
     return entry;
   }
 
@@ -1310,11 +1395,14 @@ class Life {
     const s = this.s, close = !p.role.includes('grand') || this.s.y < 25;
     const child = p.role.startsWith('child'), parent = p.role === 'mother' || p.role === 'father';
     const rng = makeNpcRng(p.seed ^ 0x5bd1e995);
-    this.log('family_member_death', p.id, { attended: rng() < (parent || child ? 0.95 : close ? 0.85 : 0.65) });
+    this.log(child ? 'child_death' : 'family_member_death', p.id, { attended: rng() < (parent || child ? 0.95 : close ? 0.85 : 0.65) });
     this.add('happiness', child ? -38 : parent ? -20 : close ? -11 : -7);
     this.add('loneliness', child ? 16 : parent ? 9 : 4);
     this.add('stress', child ? 25 : parent ? 11 : 4);
-    if (child) s.numChildren--;
+    if (child) {
+      s.numChildren--;
+      if (rng() < 0.45) this.at(this.d + 30, () => { if (!s.depressed && !done(s, 'depression_episode')) { this.log('depression_episode'); s.depressed = true; s.depressedUntil = this.d + 150 + rng() * 300; } });
+    }
     if (parent) {
       // An estate passes on when the last parent dies.
       const other = this.people.get(p.role === 'mother' ? 'father' : 'mother');
@@ -1356,6 +1444,24 @@ class Life {
       }
     });
     [28.3, 43.3, 58.3].forEach((y, i) => { if (reunions[i] < 0.5 - t.introversion * 0.25) on(y, () => { if (!s.dementia) this.log('school_reunion'); }); });
+  }
+
+  /** Season 3: what happens to the family around the star. */
+  planFamily(r) {
+    const s = this.s, on = (years, fn) => this.at(years * YEAR, fn), [mother, father] = this.elders, both = () => mother.deathDay > this.d && father.deathDay > this.d;
+    const split = r(), when = 3 + r() * 14, who = r(), again = r(), wait = 1.2 + r() * 3.5, broke = r(), brokeAt = 4 + r() * 13;
+    if (split < 0.24) on(when, () => {
+      if (!both()) return; const out = who < 0.8 ? father : mother; out.livesApartSince = this.d; this.log('parents_divorce', out.id);
+      if (again < 0.55 && when + wait < 18) on(when + wait, () => this.log('parent_new_partner'));
+    });
+    if (broke < 0.16) on(brokeAt, () => { if (both()) this.log('parent_job_loss'); });
+    for (const p of this.household) if (p.role.startsWith('sibling')) {
+      const wed = r(), wedAge = 23 + (r() + r()) * 7, kids = Math.floor(r() * 3), first = wedAge + 1 + r() * 3, step = 2 + r() * 2, alive = fn => () => { if (p.deathDay > this.d && s.y > 1.5 && !s.dementia) fn(); };
+      if (wed < 0.62) this.at(p.birthDay + wedAge * YEAR, alive(() => this.log('sibling_wedding', p.id)));
+      for (let k = 0; k < kids; k++) this.at(p.birthDay + (first + k * step) * YEAR, alive(() => this.log('niece_nephew_born', p.id)));
+    }
+    const told = 15 + r() * 9; if (s.sameSex) on(told, () => this.log('coming_out'));
+    for (const n of [1, 18, 30, 40, 50, 60, 70, 80, 90, 100]) this.at(Math.ceil(n * YEAR), () => this.log('big_birthday', null, { age: n }));
   }
 
   /** Season 2: dates of small firsts, quirks, and when a goal takes hold. */
@@ -1697,6 +1803,11 @@ class Life {
     this.tag(p.id);
     this.kidList.push(p);
     const r = makeNpcRng(p.seed ^ 0x2545f491), alive = fn => () => { if (p.deathDay > this.d) fn(); };
+    const q = makeNpcRng(p.seed ^ 0x3c6ef372);
+    if (q() < 0.8) this.at(day + (0.95 + q() * 0.4) * YEAR, alive(() => this.log('child_first_steps', p.id)));
+    if (q() < 0.55) this.at(day + (4.8 + q() * 3) * YEAR, alive(() => { if (s.y < 62) this.log('child_learns_bike', p.id); }));
+    // Two of the same sex, or too old to carry one: the child comes to them.
+    if (s.partner && (s.partner.sex === s.sex || motherAge(s) > 42)) { const l = this.eventLog.get(day); l[l.length - 1].adopted = p.adopted = true; }
     if (r() < 0.94) this.at(day + 18.1 * YEAR, alive(() => this.log('child_graduates', p.id)));
     this.at(day + (18.4 + r() * r() * 11) * YEAR, alive(() => { p.leftHomeOnDay = this.d; this.log('child_leaves_home', p.id); }));
     this.at(day + 6.2 * YEAR, alive(() => { if (s.housing !== 5) this.log('child_first_day_school', p.id); }));
@@ -1712,6 +1823,11 @@ class Life {
         s.grandchildren++;
         this.log('grandchild_born', g.id);
         this.at(g.deathDay, () => { s.grandchildren--; this.relativeDies(g); });
+        const gr = makeNpcRng(g.seed ^ 0x3c6ef372); let ga = 22 + gr() * 11;
+        for (let k = [0, 1, 1, 2, 2][Math.floor(gr() * 5)]; k > 0; k--, ga += 2 + gr() * 3) this.at(g.birthDay + ga * YEAR, () => {
+          if (g.deathDay <= this.d) return; const n = s.nextGreat++, x = this.person(`great_grandchild_${n}`, SALT.great_grandchild + n, { birthDay: this.d, last: g.name.last, aliveOn: this.d });
+          x.parentId = g.id; this.log('great_grandchild_born', x.id);
+        });
       }));
     }
     this.at(p.deathDay, () => this.relativeDies(p));
@@ -1849,11 +1965,13 @@ class Life {
     const gloom = s.warm ? 0 : s.season === 0 ? s.climate.gloom : s.season === 2 ? -1.2 : 0, swelter = s.season === 2 || s.warm ? s.climate.heat : 0;
     const O = t.openness - 0.5, C = t.conscientiousness - 0.5, N = t.neuroticism - 0.5, chef = Math.max(skillIn(s, 9), skillIn(s, 29));
     // People an event could pick before the next refresh; deaths of kin are logged and refresh, others are checked ahead.
-    s.kidSmall = s.kidTeen = s.kidGrand = s.oldParent = s.ex = s.leaver = null;
+    s.kidSmall = s.kidTeen = s.kidGrand = s.oldParent = s.ex = s.leaver = s.sib = null;
     for (const p of s.exes) if (p.deathDay > d + REFRESH) s.ex = p.id;
     if (s.coworkers.length > 1) for (const id of s.coworkers) if (this.people.get(id).deathDay > d + REFRESH) s.leaver = id;
     for (const p of this.kidList) if (p.deathDay > d) { const a = (d - p.birthDay) / YEAR; if (a > 0.3 && a < 11) s.kidSmall = p.id; else if (a > 12 && a < 24) s.kidTeen = p.id; }
     for (const p of this.grandList) if (p.deathDay > d) { const a = (d - p.birthDay) / YEAR; if (a > 3 && a < 17) s.kidGrand = p.id; }
+    if (s.feudSib && this.people.get(s.feudSib).deathDay <= d) s.feudSib = null;
+    for (const p of this.household) if (p.role.startsWith('sibling') && p.deathDay > d + REFRESH && d - p.birthDay > 17 * YEAR) s.sib = p.id;
     for (const p of this.elders) if (p.deathDay > d && p.livesInSince === undefined && p.leftOnDay === undefined && d - p.birthDay > 75 * YEAR) s.oldParent = p.id;
 
     e.fitness = clamp((y < 5 ? 48 : y < 30 ? 63 : 63 - (y - 30) * 0.58) + (t.baseHealth - 0.5) * 28 + sport
