@@ -22,6 +22,51 @@ export function makeRng(masterSeed, day) {
   };
 }
 
+// ─── NPC HELPERS ──────────────────────────────────────────────────────────────
+
+// Reserved day slots: -1 = protagonist traits, -2 = family layout offsets
+// Reserved NPC salt: 0xffff0000 = per-day attendance/cause RNG stream
+
+const ROLE_SALTS = {
+  mother:               0x00010000,
+  father:               0x00020000,
+  maternal_grandmother: 0x00030000,
+  maternal_grandfather: 0x00040000,
+  paternal_grandmother: 0x00050000,
+  paternal_grandfather: 0x00060000,
+  sibling_0:            0x00070000,
+  sibling_1:            0x00080000,
+  sibling_2:            0x00090000,
+  sibling_3:            0x000a0000,
+  // friends:  0x01000000 + friendLifetimeIndex
+  // children: 0x02000000 + childLifetimeIndex
+};
+
+function deriveNpcSeed(masterSeed, salt) {
+  return splitmix32(splitmix32(masterSeed >>> 0) ^ (salt >>> 0));
+}
+
+// Mulberry32 seeded from a fixed value (not day-keyed).
+function makeNpcRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) | 0;
+    let z = Math.imul(s ^ (s >>> 15), 1 | s);
+    z ^= z + Math.imul(z ^ (z >>> 7), 61 | z);
+    return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Sample a realistic lifespan in years using Gompertz inverse-CDF.
+// Consumes 2 draws from rng.
+function sampleDeathAge(rng) {
+  const healthOffset = (rng() - 0.5) * 15;
+  const u = Math.max(0.001, Math.min(0.999, rng()));
+  const b = 0.0003, c = 0.095;
+  const t = Math.log(1 - (Math.log(1 - u) * c / b)) / c;
+  return Math.round(clamp(t + healthOffset, 1, 108));
+}
+
 // ─── PACKED BUFFER LAYOUT ─────────────────────────────────────────────────────
 
 export const DAYS   = 36501; // days 0–36500 (birth through age-100 cap)
@@ -428,6 +473,11 @@ function defaultState() {
     divorceCount: 0, widowed: false, numChildren: 0,
     friendCount: 0, loneliness: 50, wealthLevel: 10, debtLevel: 0,
     firedUniqueEvents: new Set(),
+    // NPC tracking (not packed into buffer)
+    friendList:          [],
+    friendLifetimeIndex: 0,
+    childrenList:        [],
+    childLifetimeIndex:  0,
   };
 }
 
@@ -453,6 +503,56 @@ function applyDrift(s, traits) {
   }
 }
 
+// ─── FAMILY GENERATION ────────────────────────────────────────────────────────
+
+// Build a PersonRecord from a role salt and a known birth day (days from protagonist birth).
+// Draw order from the NPC rng: sex, hairType, hairColor, eyeColor, then sampleDeathAge (2 draws).
+function makePersonRecord(masterSeed, role, salt, birthDay) {
+  const seed      = deriveNpcSeed(masterSeed, salt);
+  const rng       = makeNpcRng(seed);
+  const sex       = rng() < 0.5 ? 0 : 1;
+  const hairType  = Math.floor(rng() * 4);
+  const hairColor = Math.floor(rng() * 4);
+  const eyeColor  = Math.floor(rng() * 4);
+  const ageAtDeath = sampleDeathAge(rng);
+  return {
+    id: role, role, seed, sex, birthDay,
+    deathDay: birthDay + ageAtDeath * 365,
+    hairType, hairColor, eyeColor,
+  };
+}
+
+// Generate the protagonist's family tree deterministically from masterSeed.
+// Returns Map<personId, PersonRecord>.
+// Uses makeRng(masterSeed, -2) for birth offset draws — isolated from protagonist's streams.
+function generateFamily(masterSeed) {
+  const people    = new Map();
+  const layoutRng = makeRng(masterSeed, -2);
+
+  const motherBirthDay = -Math.round((20 + layoutRng() * 15) * 365.25);
+  const fatherBirthDay = -Math.round((20 + layoutRng() * 18) * 365.25);
+  const matGMBirthDay  = motherBirthDay - Math.round((20 + layoutRng() * 15) * 365.25);
+  const matGPBirthDay  = motherBirthDay - Math.round((20 + layoutRng() * 15) * 365.25);
+  const patGMBirthDay  = fatherBirthDay - Math.round((20 + layoutRng() * 15) * 365.25);
+  const patGPBirthDay  = fatherBirthDay - Math.round((20 + layoutRng() * 15) * 365.25);
+  const siblingCount   = Math.floor(layoutRng() * 4); // 0–3
+
+  people.set('mother',               makePersonRecord(masterSeed, 'mother',               ROLE_SALTS.mother,               motherBirthDay));
+  people.set('father',               makePersonRecord(masterSeed, 'father',               ROLE_SALTS.father,               fatherBirthDay));
+  people.set('maternal_grandmother', makePersonRecord(masterSeed, 'maternal_grandmother', ROLE_SALTS.maternal_grandmother, matGMBirthDay));
+  people.set('maternal_grandfather', makePersonRecord(masterSeed, 'maternal_grandfather', ROLE_SALTS.maternal_grandfather, matGPBirthDay));
+  people.set('paternal_grandmother', makePersonRecord(masterSeed, 'paternal_grandmother', ROLE_SALTS.paternal_grandmother, patGMBirthDay));
+  people.set('paternal_grandfather', makePersonRecord(masterSeed, 'paternal_grandfather', ROLE_SALTS.paternal_grandfather, patGPBirthDay));
+
+  for (let i = 0; i < siblingCount; i++) {
+    const birthDay = Math.round((layoutRng() * 16 - 8) * 365.25);
+    const role     = `sibling_${i}`;
+    people.set(role, makePersonRecord(masterSeed, role, ROLE_SALTS[role], birthDay));
+  }
+
+  return people;
+}
+
 // ─── SIMULATION ───────────────────────────────────────────────────────────────
 
 /**
@@ -462,7 +562,8 @@ function applyDrift(s, traits) {
  * @returns {{
  *   traits:   { sex:number, introversion:number, ambition:number, resilience:number, baseHealth:number },
  *   buf:      Float32Array,   // DAYS * FIELDS packed state; read with getDay()
- *   eventLog: Map<number, string[]>,  // day -> list of event ids that fired
+ *   eventLog: Map<number, Array<{id:string, personId?:string, attended?:boolean}>>,
+ *   people:   Map<string, object>,  // all tracked NPCs (family + friends + children)
  * }}
  */
 export function simulateLife(masterSeed) {
@@ -476,16 +577,40 @@ export function simulateLife(masterSeed) {
     baseHealth:   traitRng(),
   };
 
+  // Generate the family tree (parents, grandparents, siblings)
+  const people   = generateFamily(masterSeed);
   const buf      = new Float32Array(DAYS * FIELDS); // ~3.2MB; zero-initialized
   const eventLog = new Map();
+
+  function logEvent(d, entry) {
+    if (!eventLog.has(d)) eventLog.set(d, []);
+    eventLog.get(d).push(entry);
+  }
+
+  // Build merged schedule: base SCHEDULED + dynamically generated sibling birth events
+  const siblingEvents = [];
+  for (const [id, npc] of people) {
+    if (id.startsWith('sibling_') && npc.birthDay > 0 && npc.birthDay < DAYS) {
+      siblingEvents.push({ day: npc.birthDay, id: 'sibling_born', personId: id,
+                           apply: () => ({}) });
+    }
+  }
+  const mergedSchedule = [...SCHEDULED, ...siblingEvents].sort((a, b) => a.day - b.day);
 
   const s       = defaultState();
   let schedIdx  = 0;
 
+  // Dedicated per-day NPC RNG stream (attendance rolls, lose_friend cause rolls).
+  // Isolated from protagonist's daily rng (makeRng(masterSeed, d)) to preserve
+  // bit-identical event firing for all existing protagonist events.
+  const npcStreamSeed = deriveNpcSeed(masterSeed, 0xffff0000);
+
   for (let d = 0; d < DAYS; d++) {
     // 1. Scheduled deterministic events
-    while (schedIdx < SCHEDULED.length && SCHEDULED[schedIdx].day === d) {
-      Object.assign(s, SCHEDULED[schedIdx].apply(s, traits));
+    while (schedIdx < mergedSchedule.length && mergedSchedule[schedIdx].day === d) {
+      const ev = mergedSchedule[schedIdx];
+      Object.assign(s, ev.apply(s, traits));
+      if (ev.id === 'sibling_born') logEvent(d, { id: ev.id, personId: ev.personId });
       schedIdx++;
     }
 
@@ -499,7 +624,19 @@ export function simulateLife(masterSeed) {
     // 3. Passive daily drift (no RNG)
     applyDrift(s, traits);
 
-    // 4. Random events — cap 2 per day, evaluated in priority order
+    // 4. NPC deaths — dedicated stream so protagonist's daily rng is unaffected
+    const npcRng = makeRng(npcStreamSeed, d);
+    for (const [personId, npc] of people) {
+      if (personId.startsWith('friend_')) continue; // friend death only via lose_friend
+      if (npc.deathDay === d) {
+        const attended = npcRng() < 0.7;
+        logEvent(d, { id: 'family_member_death', personId, attended });
+        s.loneliness = clamp(s.loneliness + 20, 0, 100);
+        s.health     = clamp(s.health - 5, 0, 100);
+      }
+    }
+
+    // 5. Random events — cap 2 per day, evaluated in priority order
     const rng = makeRng(masterSeed, d);
     let fired = 0;
     for (const ev of EVENTS) {
@@ -510,16 +647,88 @@ export function simulateLife(masterSeed) {
       if (w > 0 && rng() < w) {
         Object.assign(s, ev.apply(s, traits, rng));
         if (ev.unique) s.firedUniqueEvents.add(ev.id);
-        if (!eventLog.has(d)) eventLog.set(d, []);
-        eventLog.get(d).push(ev.id);
+        logEvent(d, { id: ev.id });
         fired++;
+
+        // ── Post-apply NPC hooks ──────────────────────────────────────────────
+
+        if (ev.id === 'gain_friend') {
+          const idx       = s.friendLifetimeIndex++;
+          const seed      = deriveNpcSeed(masterSeed, 0x01000000 + idx);
+          const fr        = makeNpcRng(seed);
+          const sex       = fr() < 0.5 ? 0 : 1;
+          const hairType  = Math.floor(fr() * 4);
+          const hairColor = Math.floor(fr() * 4);
+          const eyeColor  = Math.floor(fr() * 4);
+          // Friend born within ±15 years of protagonist's current age
+          const birthDay  = Math.round((-s.age + (fr() - 0.5) * 30) * 365.25);
+          const ageAtDeath = sampleDeathAge(fr);
+          const friendId  = `friend_${idx}`;
+          people.set(friendId, {
+            id: friendId, role: friendId, seed, sex, birthDay,
+            deathDay: birthDay + ageAtDeath * 365,
+            hairType, hairColor, eyeColor, metOnDay: d,
+          });
+          s.friendList.push(friendId);
+          // s.friendCount already incremented by apply; stays in sync
+        }
+
+        else if (ev.id === 'lose_friend' && s.friendList.length > 0) {
+          const loseIdx = Math.floor(npcRng() * s.friendList.length);
+          const lostId  = s.friendList.splice(loseIdx, 1)[0];
+          const lostNpc = people.get(lostId);
+          const roll    = npcRng();
+          lostNpc.lostOnDay = d;
+          if (roll < 0.20) {
+            lostNpc.lostCause = 'death';
+            lostNpc.deathDay  = d;
+            // Upgrade the event entry to friend_death
+            const dayLog = eventLog.get(d);
+            dayLog[dayLog.length - 1] = { id: 'friend_death', personId: lostId };
+            s.loneliness = clamp(s.loneliness + 10, 0, 100);
+          } else {
+            lostNpc.lostCause = roll < 0.70 ? 'drifted' : 'moved';
+          }
+          s.friendCount = s.friendList.length;
+        }
+
+        else if (ev.id === 'move_city') {
+          const lost = Math.min(5, s.friendList.length);
+          const moved = s.friendList.splice(s.friendList.length - lost);
+          for (const id of moved) {
+            const npc = people.get(id);
+            npc.lostOnDay = d;
+            npc.lostCause = 'moved';
+          }
+          s.friendCount = s.friendList.length;
+        }
+
+        else if (ev.id === 'first_child' || ev.id === 'subsequent_child') {
+          const idx       = s.childLifetimeIndex++;
+          const seed      = deriveNpcSeed(masterSeed, 0x02000000 + idx);
+          const cr        = makeNpcRng(seed);
+          const sex       = cr() < 0.5 ? 0 : 1;
+          const hairType  = Math.floor(cr() * 4);
+          const hairColor = Math.floor(cr() * 4);
+          const eyeColor  = Math.floor(cr() * 4);
+          const ageAtDeath = sampleDeathAge(cr);
+          const childId   = `child_${idx}`;
+          people.set(childId, {
+            id: childId, role: childId, seed, sex, birthDay: d,
+            deathDay: d + ageAtDeath * 365,
+            hairType, hairColor, eyeColor,
+          });
+          s.childrenList.push(childId);
+          // s.numChildren already incremented by apply
+        }
+
         if (!s.alive) break; // death ends the day immediately
       }
     }
 
-    // 5. Pack state for this day
+    // 6. Pack state for this day
     packState(buf, d * FIELDS, s);
   }
 
-  return { traits, buf, eventLog };
+  return { traits, buf, eventLog, people };
 }

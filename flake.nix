@@ -146,16 +146,34 @@ PYEOF
           default = pkgs.stdenvNoCC.mkDerivation {
             name = "trmn";
             src = ./.;
-            nativeBuildInputs = [ pkgs.nodejs ];
+            nativeBuildInputs = [ pkgs.nodejs pkgs.blender ];
             buildPhase = ''
+              # Export every .blend in assets/scenes/** to GLB via Blender headless.
+              mkdir -p glb_tmp
+              if [ -d assets/scenes ]; then
+                find assets/scenes -name "*.blend" | while read blend; do
+                  relpath="''${blend#assets/scenes/}"
+                  locid="''${relpath%.blend}"
+                  outfile="glb_tmp/$locid.glb"
+                  mkdir -p "$(dirname "$outfile")"
+                  blender --background "$blend" --python scripts/export-glb.py -- "$outfile"
+                done
+              fi
+
+              # Validate + pack all GLBs into scenes.pack (warn on missing by default).
+              node scripts/pack-scenes.mjs glb_tmp assets/scenes/scenes.pack
+
               mkdir -p assets/objects
               node scripts/gen-book.mjs assets/objects/book.glb
             '';
             installPhase = ''
               mkdir -p $out/model/TinyStories-1M
-              cp $src/index.html $out/
-              cp $src/life.js    $out/
-              cp $src/stats.mjs  $out/
+              cp $src/index.html          $out/
+              cp $src/life.js             $out/
+              cp $src/schedule.js         $out/
+              cp $src/locations.js        $out/
+              cp $src/schedule-debug.mjs  $out/
+              cp $src/stats.mjs           $out/
               cp -r assets $out/assets
               cp -r ${tinyStoriesOnnx}/* $out/model/TinyStories-1M/
             '';
@@ -186,6 +204,18 @@ PYEOF
             };
           in
           { type = "app"; program = "${statsApp}/bin/trmn-stats"; };
+
+        schedule =
+          let
+            scheduleApp = pkgs.writeShellApplication {
+              name = "trmn-schedule";
+              runtimeInputs = [ pkgs.nodejs ];
+              text = ''
+                node ${self.packages.${pkgs.system}.default}/schedule-debug.mjs "$@"
+              '';
+            };
+          in
+          { type = "app"; program = "${scheduleApp}/bin/trmn-schedule"; };
 
         default =
           let

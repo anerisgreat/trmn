@@ -35,6 +35,7 @@ function header(title) {
 // ─── Per-life analysis ────────────────────────────────────────────────────────
 
 function analyze(traits, buf, eventLog) {
+  // eventLog values are now Array<{id, personId?, attended?}>
   // Find death day (first day where alive=0 after birth)
   let deathDay = 0;
   for (let d = 1; d < DAYS; d++) {
@@ -48,7 +49,7 @@ function analyze(traits, buf, eventLog) {
   // Event counts
   const counts = {};
   for (const [, evs] of eventLog) {
-    for (const ev of evs) counts[ev] = (counts[ev] || 0) + 1;
+    for (const ev of evs) counts[ev.id] = (counts[ev.id] || 0) + 1;
   }
 
   // Illness recovery times: days between illness_acute and next illness_recovery
@@ -57,8 +58,8 @@ function analyze(traits, buf, eventLog) {
   const sortedDays = [...eventLog.keys()].sort((a, b) => a - b);
   for (const d of sortedDays) {
     const evs = eventLog.get(d);
-    if (evs.includes('illness_acute')) illnessDay = d;
-    if (evs.includes('illness_recovery') && illnessDay !== null) {
+    if (evs.some(e => e.id === 'illness_acute')) illnessDay = d;
+    if (evs.some(e => e.id === 'illness_recovery') && illnessDay !== null) {
       recoveryTimes.push(d - illnessDay);
       illnessDay = null;
     }

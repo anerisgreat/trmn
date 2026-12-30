@@ -90,6 +90,53 @@
     }
     #msg::placeholder { color: #3a5060; }
     #msg:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    #debug {
+      width: min(88vw, calc(88vh * 2.39));
+      background: #0d1120;
+      border: 1px solid #2a3550;
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 0.75rem;
+      color: #7a8aaa;
+    }
+    #debug summary {
+      padding: 0.4rem 1.1rem;
+      cursor: pointer;
+      color: #3a5070;
+      user-select: none;
+      list-style: none;
+    }
+    #debug summary::-webkit-details-marker { display: none; }
+    #debug[open] summary { color: #6a8ab0; border-bottom: 1px solid #1e2a40; }
+    #debug-body {
+      padding: 0.6rem 1.1rem 0.8rem;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.35rem 1.5rem;
+    }
+    .d-row { display: flex; flex-direction: column; gap: 0.1rem; }
+    .d-row label { color: #3a5070; font-size: 0.68rem; }
+    .d-row input[type=range] { width: 100%; accent-color: #3d6b8f; cursor: pointer; }
+    .d-row select {
+      background: #0d1120; color: #7a8aaa;
+      border: 1px solid #2a3550; font-family: inherit; font-size: inherit;
+      padding: 0.2rem; cursor: pointer;
+    }
+    .d-full { grid-column: 1 / -1; }
+    #debug-btns { grid-column: 1 / -1; display: flex; gap: 0.5rem; margin-top: 0.2rem; }
+    #debug-btns button {
+      background: #0d1120; color: #3a7a4a; border: 1px solid #2a3550;
+      font-family: inherit; font-size: inherit; padding: 0.2rem 0.7rem; cursor: pointer;
+    }
+    #debug-btns button:hover { background: #131d30; color: #5a9a6a; }
+    #debug-props {
+      grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem;
+      margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid #1e2a40;
+      align-items: center;
+    }
+    .d-prop { display: flex; align-items: center; gap: 0.35rem; }
+    .d-swatch { width: 13px; height: 13px; border: 1px solid #3a4a60; flex-shrink: 0; display: inline-block; }
+    #debug-meshes { color: #4a5a70; font-size: 0.68rem; flex: 1 1 100%; }
   </style>
 </head>
 <body>
@@ -107,6 +154,51 @@
     </div>
   </div>
 
+  <details id="debug">
+    <summary>▸ scene debug</summary>
+    <div id="debug-body">
+      <div class="d-row d-full">
+        <label>location</label>
+        <select id="d-loc"></select>
+      </div>
+      <div class="d-row">
+        <label>age — <span id="d-age-v">30</span></label>
+        <input type="range" id="d-age" min="0" max="100" value="30">
+      </div>
+      <div class="d-row">
+        <label>wealth — <span id="d-wealth-v">50</span></label>
+        <input type="range" id="d-wealth" min="0" max="100" value="50">
+      </div>
+      <div class="d-row">
+        <label>children — <span id="d-children-v">0</span></label>
+        <input type="range" id="d-children" min="0" max="10" value="0">
+      </div>
+      <div class="d-row">
+        <label>job tier — <span id="d-tier-v">2</span></label>
+        <input type="range" id="d-tier" min="0" max="4" value="2">
+      </div>
+      <div class="d-row">
+        <label>moves — <span id="d-moves-v">0</span></label>
+        <input type="range" id="d-moves" min="0" max="20" value="0">
+      </div>
+      <div id="debug-btns">
+        <button id="d-sync">sync from today</button>
+        <button id="d-load">load scene</button>
+      </div>
+      <div id="debug-props">
+        <div class="d-prop">
+          <span class="d-swatch" id="d-wall-sw"></span>
+          wall <span id="d-wall-hex"></span>
+        </div>
+        <div class="d-prop">
+          <span class="d-swatch" id="d-floor-sw"></span>
+          floor <span id="d-floor-hex"></span>
+        </div>
+        <div id="debug-meshes"></div>
+      </div>
+    </div>
+  </details>
+
   <!-- onnxruntime-web: loaded as a global before the ES modules -->
   <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
 
@@ -123,23 +215,76 @@
   <!-- Life story simulation (runs synchronously before render) -->
   <script type="module">
     import { simulateLife, getDay, DAYS } from './life.js';
+    import { generateDaySchedule } from './schedule.js';
 
     // Seed from wall-clock seconds so same second → same story everywhere
     const masterSeed = (Date.now() / 1000) | 0;
-    const { traits, buf, eventLog } = simulateLife(masterSeed);
+    const { traits, buf, eventLog, people } = simulateLife(masterSeed);
 
     // Current day: seconds elapsed since an arbitrary epoch tied to the seed
     // (one real second = one simulated day keeps it simple and fast-moving)
     const currentDay = Math.min(masterSeed % DAYS, DAYS - 1);
     const today      = getDay(buf, currentDay);
 
-    window.__life = { traits, buf, eventLog, today, currentDay, masterSeed };
+    const dayEvents = eventLog.get(currentDay) || [];
+    const schedule  = generateDaySchedule(today, traits, dayEvents, currentDay, masterSeed);
+
+    window.__life = { traits, buf, eventLog, people, today, currentDay, masterSeed, schedule };
   </script>
 
   <!-- Three.js scene -->
   <script type="module">
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { generateLocationProps } from './locations.js';
+
+    // ── Scene pack loader ──────────────────────────────────────────────────────
+    // Fetches scenes.pack once; subsequent loadLocationScene() calls slice from it.
+
+    let _packBuffer = null;
+    let _packManifest = null;
+    let _dataOffset = 0;
+
+    async function loadPack() {
+      try {
+        const res = await fetch('/assets/scenes/scenes.pack');
+        if (!res.ok) return;
+        _packBuffer = await res.arrayBuffer();
+        const manifestLen = new DataView(_packBuffer).getUint32(0, true);
+        _packManifest = JSON.parse(new TextDecoder().decode(_packBuffer.slice(4, 4 + manifestLen)));
+        _dataOffset = 4 + manifestLen;
+      } catch { /* pack not built yet */ }
+    }
+
+    const _sceneCache = new Map();
+    async function loadLocationScene(locationId) {
+      if (!_packManifest) return null;
+      if (_sceneCache.has(locationId)) return _sceneCache.get(locationId).clone();
+      const entry = _packManifest.scenes.find(s => s.id === locationId);
+      if (!entry) return null;
+      const glbSlice = _packBuffer.slice(_dataOffset + entry.offset, _dataOffset + entry.offset + entry.length);
+      const gltf = await new Promise((res, rej) => new GLTFLoader().parse(glbSlice, '', res, rej));
+      _sceneCache.set(locationId, gltf.scene);
+      return gltf.scene.clone();
+    }
+
+    function applyLocationProps(threeScene, props) {
+      threeScene.traverse(obj => {
+        if (!obj.isMesh) return;
+        if (obj.name.startsWith('IF_')) {
+          obj.visible = props.conditionalMeshes.has(obj.name);
+          return;
+        }
+        if (obj.name === 'WALLS' || obj.name === 'FLOOR') {
+          obj.material = obj.material.clone();
+          obj.material.color.setHex(obj.name === 'WALLS' ? props.wallColor : props.floorColor);
+        }
+      });
+    }
+
+    loadPack();
+
+    // ──────────────────────────────────────────────────────────────────────────
 
     const canvas = document.getElementById('c');
     const stage  = document.getElementById('stage');
@@ -283,6 +428,110 @@
       renderer.render(scene, camera);
     }
     animate(0);
+
+    // Expose scene loading for debug panel
+    let _activeLocScene = null;
+    window.__sceneLoader = {
+      async loadAndShow(locationId, props) {
+        if (_activeLocScene) { scene.remove(_activeLocScene); _activeLocScene = null; }
+        const group = await loadLocationScene(locationId);
+        if (!group) return false;
+        applyLocationProps(group, props);
+        scene.add(group);
+        _activeLocScene = group;
+        return true;
+      },
+    };
+  </script>
+
+  <!-- Debug panel logic -->
+  <script type="module">
+    import { SCENES } from './schedule.js';
+    import { generateLocationProps } from './locations.js';
+
+    // Populate location dropdown with sorted unique IDs
+    const locSel = document.getElementById('d-loc');
+    const locIds = [...new Set(Object.values(SCENES).map(s => s.location))].sort();
+    for (const id of locIds) {
+      const opt = document.createElement('option');
+      opt.value = opt.textContent = id;
+      locSel.appendChild(opt);
+    }
+
+    // Wire sliders so they display their value and refresh props on change
+    function bindSlider(inputId, labelId) {
+      const el = document.getElementById(inputId);
+      const lb = document.getElementById(labelId);
+      el.addEventListener('input', () => { lb.textContent = el.value; refresh(); });
+      return el;
+    }
+    const dAge      = bindSlider('d-age',      'd-age-v');
+    const dWealth   = bindSlider('d-wealth',   'd-wealth-v');
+    const dChildren = bindSlider('d-children', 'd-children-v');
+    const dTier     = bindSlider('d-tier',     'd-tier-v');
+    const dMoves    = bindSlider('d-moves',    'd-moves-v');
+    locSel.addEventListener('change', refresh);
+
+    function fakeEventLog(moveCount) {
+      const m = new Map();
+      for (let i = 0; i < moveCount; i++) m.set(i, [{ id: 'move_city' }]);
+      return m;
+    }
+
+    function toHex(n) { return '#' + n.toString(16).padStart(6, '0'); }
+
+    function refresh() {
+      const { masterSeed } = window.__life;
+      const playerState = {
+        age:          +dAge.value,
+        wealthLevel:  +dWealth.value,
+        numChildren:  +dChildren.value,
+        jobTier:      +dTier.value,
+        inCollege:    false,
+        retired:      false,
+        currentDay:   +dMoves.value,
+      };
+      const props = generateLocationProps(locSel.value, masterSeed, playerState, fakeEventLog(+dMoves.value));
+
+      document.getElementById('d-wall-sw').style.background  = toHex(props.wallColor);
+      document.getElementById('d-floor-sw').style.background = toHex(props.floorColor);
+      document.getElementById('d-wall-hex').textContent      = toHex(props.wallColor);
+      document.getElementById('d-floor-hex').textContent     = toHex(props.floorColor);
+      document.getElementById('debug-meshes').textContent    = props.conditionalMeshes.size
+        ? [...props.conditionalMeshes].join('  ')
+        : '—';
+      return props;
+    }
+
+    document.getElementById('d-sync').addEventListener('click', () => {
+      const { today, currentDay, eventLog } = window.__life;
+      let moves = 0;
+      for (const [d, evs] of eventLog) if (d <= currentDay) for (const e of evs) if (e.id === 'move_city') moves++;
+
+      dAge.value      = (currentDay / 365.25) | 0;
+      dWealth.value   = today.wealthLevel | 0;
+      dChildren.value = today.numChildren | 0;
+      dTier.value     = today.jobTier | 0;
+      dMoves.value    = Math.min(moves, 20);
+
+      document.getElementById('d-age-v').textContent      = dAge.value;
+      document.getElementById('d-wealth-v').textContent   = dWealth.value;
+      document.getElementById('d-children-v').textContent = dChildren.value;
+      document.getElementById('d-tier-v').textContent     = dTier.value;
+      document.getElementById('d-moves-v').textContent    = dMoves.value;
+      refresh();
+    });
+
+    document.getElementById('d-load').addEventListener('click', async () => {
+      const props = refresh();
+      const ok = await window.__sceneLoader?.loadAndShow(locSel.value, props);
+      if (!ok) {
+        const m = document.getElementById('debug-meshes');
+        m.textContent += '  [not in pack — add .blend file]';
+      }
+    });
+
+    refresh();
   </script>
 
   <!-- Inference: onnxruntime-web (global) + Transformers.js tokenizer -->
