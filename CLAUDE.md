@@ -43,7 +43,8 @@ After a season is launched its lives are fixed: changes to `life.js`, `world.js`
 |---|---|
 | `index.html`, `ui/` | Page shell; `main.js` wires all, `player.js` time, `timeline.js`, `panels.js`, `data.js`, `talk.js` (LLM) |
 | `ui/broadcast.js` | Television: the recap with its two hosts, the "While you were away" card, the news strip, the picture to send |
-| `ui/biography.js` | What the recap says about everybody (birth, family, work, marriages, children, now) and which moments it picks: ranked, never random |
+| `ui/biography.js` | What a whole-life recap says about everybody (birth, family, work, marriages, children, now), the goodbye screens of the shorter ones, and which moments are picked: ranked, never random |
+| `ui/quips.js` | Everything Dot and Gus say off the cuff, by mood and by topic; add lines there, one per row |
 | `ui/captions.js`, `ui/story-worker.js` | Subtitles: TinyStories makes up what people say, the voices speak it. Off by default on phones (18 MB) |
 | `ui/guide-worker.js` | What is on now on every channel in the viewer's list |
 | `render/sets/studio.js` | `show/studio`, the hosts' desk, and `show/portrait`, the family photograph; never used by a schedule |

@@ -2,6 +2,7 @@
 // stand now. And what deserves a place in a recap. Pure, no pictures: scripts/check-recap.mjs runs it in Node.
 import { peopleOn, getDay, makeRng, EVENT_INFO } from '../life.js';
 import { SCENES } from '../schedule.js';
+import { BIO } from './quips.js';
 
 const YEAR = 365.25, age = d => Math.floor(d / YEAR), WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'], n2w = n => WORDS[n] ?? String(n), cap = s => s[0].toUpperCase() + s.slice(1);
 const an = s => `${/^(hon|hour)/i.test(s) || /^[aeiou]/i.test(s) && !/^(uni|use|eu|one)/i.test(s) ? 'an' : 'a'} ${s}`, and = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`, some = (n, one, many = one + 's') => `${n2w(n)} ${n === 1 ? one : many}`;
@@ -23,7 +24,7 @@ function doing(f) {
   if (s.retired) return was ? `retired, once ${an(was)}` : 'retired'; if (f.job && s.employed) return an(job(f.job.fullTitle)); if (s.inCollege) return 'at university'; if (a < 18) return 'at school';
   return was ? `between jobs, last ${an(was)}` : 'looking for a first job';
 }
-/** How things stand on that day: the part that every recap has. → { title, small, lines, scene } */
+/** How things stand on that day: the end of a whole-life recap, and of every recap when the life is over. → { title, small, lines, scene } */
 export function status(life, day, over = false) {
   const f = facts(life, day), { he, his } = f, name = life.name.first, He = cap(he), kids = f.children.filter(f.alive), grand = f.grandchildren.filter(f.alive), greats = f.greats.filter(f.alive), sib = f.siblings.filter(f.alive), mate = f.now.spouse || f.now.partner, folks = f.parents.filter(f.alive), lines = [];
   if (over) {
@@ -41,24 +42,58 @@ export function status(life, day, over = false) {
   return { tab: over ? 'The end' : 'Right now', title: over ? `${life.fullName}, ${age(life.deathDay)}` : `${life.fullName}, ${f.age < 1 ? 'newborn' : f.age}`, small: over ? '' : `${f.home}${f.wed ? `, married to ${first(f.wed.p)}` : ''}${kids.length ? `, ${some(kids.length, 'child', 'children')}` : ''}`, lines, ...portrait(Math.min(day, life.deathDay - 1), ids), bio: 'now' };
 }
 
+const KIN = { mother: ['mother', 'mother'], father: ['father', 'father'], sibling: ['sister', 'brother'], child: ['daughter', 'son'], grandchild: ['granddaughter', 'grandson'], great_grandchild: ['great-granddaughter', 'great-grandson'], spouse: ['wife', 'husband'], partner: ['partner', 'partner'] };
+const kin = p => { const k = p.role.replace(/_\d+$/, ''); return k === 'pet' ? `the ${p.species || 'pet'}` : bySex(p, ...(KIN[k] || (/mother$/.test(k) ? ['grandmother', 'grandmother'] : ['grandfather', 'grandfather']))); };
+/** Who was close and is gone since `from` (not included) up to `to`: { p, day, how: 'died' | 'left' | 'lost' }. Not a partner who became the spouse, or who came back. */
+export function losses(life, from, to) {
+  const all = [...life.people.values()], out = [];
+  for (const p of all) {
+    if (/^(friend|coworker)/.test(p.role)) continue; const began = p.metOnDay ?? p.birthDay, left = p.leftOnDay != null && p.leftOnDay < p.deathDay, day = left ? p.leftOnDay : p.deathDay;
+    if (!(day > from && day <= to) || began >= day || left && all.some(q => q.formerId === p.id && (q.metOnDay ?? 0) <= to)) continue;
+    out.push({ p, day, how: !left ? 'died' : kind(p, 'pet') ? 'lost' : 'left' });
+  }
+  const brief = out.filter(x => x.how === 'left' && kind(x.p, 'partner')).sort((a, b) => (b.day - b.p.metOnDay) - (a.day - a.p.metOnDay)).slice(2);      // of many short loves, the two longest
+  return out.filter(x => !brief.includes(x)).sort((a, b) => a.day - b.day);
+}
+/** The screens for them: one last picture together, taken while all of them were still there. Most recaps have none. */
+export function goodbyes(life, from, to, H) {
+  const his = life.traits.sex ? 'his' : 'her', name = life.name.first, out = [], keep = k => BIO[k][Math.floor(makeRng(life.masterSeed, 1680000 + to % 40000)() * BIO[k].length)][0];
+  for (const died of [true, false]) {
+    const rest = losses(life, from, to).filter(x => (x.how !== 'left') === died);
+    while (rest.length) {
+      const day = Math.max(0, rest[0].day - 1), group = rest.filter(x => (x.p.metOnDay ?? x.p.birthDay) <= day).slice(0, 6), lines = []; for (const x of group) rest.splice(rest.indexOf(x), 1);
+      if (died) {
+        const say = x => `${kind(x.p, 'pet') ? `${first(x.p)} ${kin(x.p)}` : `${his} ${kin(x.p)} ${first(x.p)}`}${x.how === 'lost' ? ', who never came home' : age(x.day - x.p.birthDay) ? `, at ${age(x.day - x.p.birthDay)}` : ''}`;
+        for (let i = 0; i < group.length; i += 2) { const t = group.slice(i, i + 2).map(say); lines.push([(i / 2) % 2, i ? `And ${t.join('; and ')}.` : `${name} had to say goodbye to ${t.join('; and to ')}.`]); }
+        lines.push([lines.length % 2, group.every(x => kind(x.p, 'pet')) ? keep('keepPet') : keep('keep')]);
+      } else for (const [i, x] of group.entries()) {
+        const n = age(x.day - (x.p.marriedOnDay ?? x.p.metOnDay)); lines.push([i % 2, `${name} and ${first(x.p)} ${kind(x.p, 'spouse') ? 'are divorced' : 'are no longer together'}, after ${n ? some(n, 'year') : 'less than a year'}.`]);
+      }
+      const when = [...new Set(group.map(x => H.dateOf(life, x.day).date))];
+      out.push({ ...portrait(day, group.map(x => x.p.id)), tone: died ? -2 : -1, tab: died ? 'We had to say goodbye' : 'Gone separate ways', title: and(group.map(x => first(x.p))), small: group.length === 1 && to - from < 500 ? `${when[0]}` : `Age ${age(day)}`, lines, bio: 'goodbye' });
+    }
+  }
+  return out;
+}
+
 /** The chapters that every life story has, each on the day it belongs to. `H`: { scheduleFor, sceneOfEvent, dateOf } from data.js. */
 export function biography(life, day, H) {
-  const f = facts(life, day), { he, his } = f, He = cap(he), name = life.name.first, out = [], ev = life.events, at = (d, id) => H.sceneOfEvent(life, d, id), r = makeRng(life.masterSeed, 1670000), one = a => a[(r() * a.length) | 0], [mum, dad] = f.parents, past = p => p.deathDay <= day;
+  const f = facts(life, day), { he, his } = f, He = cap(he), name = life.name.first, out = [], ev = life.events, at = (d, id) => H.sceneOfEvent(life, d, id), r = makeRng(life.masterSeed, 1670000), one = k => BIO[k][(r() * BIO[k].length) | 0][0].replaceAll('{name}', name), [mum, dad] = f.parents, past = p => p.deathDay <= day;
   // 1. The birth
   const zero = H.scheduleFor(life, 0), cry = zero.find(e => e.sceneId === 'newborn_hold') || at(0, 'birth');
-  out.push({ day: 0, tone: 2, tab: 'The first day', title: `${name} is born`, small: `${H.dateOf(life, 0).date}, ${f.born}`, entry: cry, bio: 'birth', key: -2, ids: ['birth'], lines: [[0, `${life.fullName}, born in ${f.born} on ${H.dateOf(life, 0).date}.`], [1, one(['Two of the cameras cried as well.', 'We had been testing the lights for nine months.', `${He} looked straight into camera four.`, 'Take one. It went perfectly.'])]] });
+  out.push({ day: 0, tone: 2, tab: 'The first day', title: `${name} is born`, small: `${H.dateOf(life, 0).date}, ${f.born}`, entry: cry, bio: 'birth', key: -2, ids: ['birth'], lines: [[0, `${life.fullName}, born in ${f.born} on ${H.dateOf(life, 0).date}.`], [1, one('birth')]] });
   // 2. The family, once most of it is there
   const young = f.siblings.filter(p => p.birthDay > 0 && p.birthDay < 14 * YEAR), pose = Math.max(0, Math.min(day, Math.max(5 * YEAR, ...young.map(p => p.birthDay + 1.5 * YEAR)) | 0)), there = p => p.birthDay <= pose && p.deathDay > pose, older = f.siblings.filter(p => p.birthDay <= 0), later = f.siblings.filter(p => p.birthDay > 0);
   const grandpa = [...life.people.values()].filter(p => /grand(mother|father)$/.test(p.role) && there(p)), split = ev.find(e => e.id === 'parents_divorce' && e.day <= day), lost = f.parents.filter(p => p.deathDay <= day && p.deathDay < 18 * YEAR), pet = [...life.people.values()].find(p => kind(p, 'pet') && p.metOnDay <= pose && p.deathDay > pose);
   const parent = (p, w) => p && `${cap(his)} ${w} ${past(p) ? 'was' : 'is'} ${first(p)}${p.occupation ? `, ${an(job(p.occupation))}` : ''}.`;
   const fam = [[0, [parent(mum, 'mother'), parent(dad, 'father')].filter(Boolean).join(' ')]];
   const named = (l, w) => `${l.length === 1 ? an(`${w} ${bySex(l[0], 'sister', 'brother')}`) : `${n2w(l.length)} ${w} ${l.every(p => p.sex) ? 'brothers' : l.every(p => !p.sex) ? 'sisters' : 'siblings'}`}, ${and(l.map(first))}`;
-  fam.push([1, !f.siblings.length ? f.age < 14 ? `No brothers or sisters so far. ${name} has all the toys.` : one([`No brothers, no sisters. ${name} had all the toys.`, 'An only child. The back seat was never crowded.']) : `${cap(and([older.length && named(older, 'older'), later.length && named(later, 'younger')].filter(Boolean)))}.`]);
+  fam.push([1, !f.siblings.length ? one(f.age < 14 ? 'onlySoFar' : 'only') : `${cap(and([older.length && named(older, 'older'), later.length && named(later, 'younger')].filter(Boolean)))}.`]);
   if (lost.length) fam.push([0, `${He} lost ${his} ${bySex(lost[0], 'mother', 'father')} at ${age(lost[0].deathDay)}.`]); else if (split) fam.push([0, `The parents split up when ${he} was ${age(split.day)}.`]);
   out.push({ ...portrait(pose, [mum, dad, ...f.siblings, ...grandpa, ...(pet ? [pet] : [])].filter(there).slice(0, 9).map(p => p.id)), tab: 'The family', title: `The ${life.name.last || name} family`, small: and([mum, dad, ...f.siblings].filter(there).map(first)), lines: fam, bio: 'family', key: -1 });
   // 3. Work
   const j0 = f.jobs[0], jn = f.jobs.at(-1), fj = ev.find(e => e.id === 'first_job' && e.day <= day);
-  if (j0) { const d = fj?.day ?? j0.from, names = [...new Set(f.jobs.map(j => job(j.fullTitle)))]; out.push({ day: d, tone: 1, tab: `Age ${age(d)}`, title: `First job: ${j0.fullTitle}`, small: H.dateOf(life, d).date, entry: at(d, fj ? 'first_job' : 'new_job'), bio: 'work', ids: ['first_job'], lines: [[0, `At ${age(d)}, ${he} started work as ${an(job(j0.fullTitle))}.`], [1, names.length < 2 ? one(['And stayed with it.', 'We are still learning what it involves.']) : names.length === 2 ? `Later, ${he} became ${an(names[1])}.` : `${cap(n2w(names.length))} different jobs since. The last: ${job(jn.fullTitle)}.`]] }); }
+  if (j0) { const d = fj?.day ?? j0.from, names = [...new Set(f.jobs.map(j => job(j.fullTitle)))]; out.push({ day: d, tone: 1, tab: `Age ${age(d)}`, title: `First job: ${j0.fullTitle}`, small: H.dateOf(life, d).date, entry: at(d, fj ? 'first_job' : 'new_job'), bio: 'work', ids: ['first_job'], lines: [[0, `At ${age(d)}, ${he} started work as ${an(job(j0.fullTitle))}.`], [1, names.length < 2 ? one('stayed') : names.length === 2 ? `Later, ${he} became ${an(names[1])}.` : `${cap(n2w(names.length))} different jobs since. The last: ${job(jn.fullTitle)}.`]] }); }
   // 4. Everybody they married
   for (const [i, m] of f.marriages.entries()) {
     const d = m.from, long = age((m.to ?? day) - d), knew = age(d - (m.p.metOnDay ?? d)), met = [...life.people.values()].find(p => p.id === m.p.formerId)?.metOnDay ?? m.p.metOnDay, years = age(d - met);
@@ -69,7 +104,7 @@ export function biography(life, day, H) {
   if (f.children.length) {
     const c = f.children, e0 = ev.find(e => e.day <= day && /^(first|subsequent)_child$/.test(e.id)), d = Math.max(0, e0?.day ?? c[0].birthDay), gone = c.filter(past), adopted = ev.filter(e => e.day <= day && e.e.adopted).length;
     out.push({ day: d, tone: 2, tab: `Age ${age(d)}`, title: c.length === 1 ? `${first(c[0])} arrives` : `The first of ${n2w(c.length)}: ${first(c[0])}`, small: H.dateOf(life, d).date, entry: at(d, e0?.id || 'first_child'), bio: 'children', ids: ['first_child', 'subsequent_child'], lines: [[0, `${name} became a parent at ${age(d)}. ${c.length === 1 ? `One child, ${first(c[0])}` : `${cap(n2w(c.length))} children in the end: ${and(c.slice(0, 6).map(first))}`}.`.replace('in the end: ', day < 45 * YEAR ? 'so far: ' : 'in all: ')],
-      [1, gone.length ? `${and(gone.map(first))} died before ${f.him}. We do not joke about that.` : adopted ? `${adopted === c.length ? (c.length === 1 ? 'Adopted' : 'All adopted') : `${cap(n2w(adopted))} of them adopted`}. The whole crew signed the card.` : one(['Nobody slept, including us.', `${He} has the same ears. Check the tape.`.replace(`${He} has`, 'They have'), 'We had to order more cameras.'])]] });
+      [1, gone.length ? `${and(gone.map(first))} died before ${f.him}. We do not joke about that.` : adopted ? `${adopted === c.length ? (c.length === 1 ? 'Adopted' : 'All adopted') : `${cap(n2w(adopted))} of them adopted`}. The whole crew signed the card.` : one('children')]] });
   }
   return out;
 }
@@ -84,6 +119,7 @@ export function weigh(life, x) {
   let c = counts.get(life); if (!c) { c = {}; for (const e of life.events) c[e.id] = (c[e.id] || 0) + 1; counts.set(life, c); }
   return (WEIGHT[x.id] ?? Math.abs(x.tone) * 2 + (/family|love/.test(x.category) ? 1 : 0)) + 3 / Math.sqrt(c[x.id]);
 }
+const HEAVY = /grief|ceiling|in_dark|sick|funeral|grave|hospital|^parting/;      // no jokes over these
 const DULL = /sleep|wake|final_|commute|^drive|bus_|taxi|^ride|bathroom|_class|lecture|dictation|exam|meeting|^work_|^care_nap|medication|shower|brush|laundry|dishes|homework|study|toilet|nap$|chores|scroll/, OURS = /spouse|partner|child|sibling|parent|friend|pet|grand/;
 /** The best ordinary moment there is: with people, out of the house, and not what every other day has. */
 function moment(entries, usual, taken) {
@@ -114,7 +150,7 @@ export function highlights(life, days, n, H, skip = []) {
     const sample = days.length > 1 ? [...plan.values()] : [1, 2, 3, 4, 5, 6].map(k => to - k).filter(d => d >= 0).map(d => H.scheduleFor(life, d)); for (const l of sample) for (const id of new Set(l.map(e => e.sceneId))) usual.set(id, (usual.get(id) || 0) + 1);
     while (out.length < n) {
       let top = null; for (const [d, l] of plan) { const used = out.filter(x => x.day === d).length, m = moment(l, usual, taken); if (!m) continue; const s = m.s - used * (days.length >= n ? 6 : 1); if (!top || s > top.s) top = { s, d, e: m.e }; }
-      if (!top) break; add(top.d, top.e, { tone: 0, text: top.e.label, plain: true });
+      if (!top) break; const sad = HEAVY.test(top.e.sceneId); add(top.d, top.e, { tone: sad ? -1 : 0, text: top.e.label, plain: !sad });
     }
   }
   return out.sort((a, b) => a.day - b.day || a.entry.slot - b.entry.slot);

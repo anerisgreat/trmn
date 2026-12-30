@@ -1,22 +1,11 @@
 // broadcast.js — what makes it television: the hosts and their recap, the strip of news at the bottom, a picture to send.
 import { makeRng, ageAt, num, esc, sceneOfEvent, scheduleFor, slotToTime, forecast, dateOf } from './data.js';
 import { channelAt, slotNow, archive } from './live.js';
-import { biography, status, highlights } from './biography.js';
+import { biography, status, highlights, goodbyes } from './biography.js';
+import { makeHosts } from './quips.js';
 import { readTime } from './captions.js';
 
 const HOSTS = [{ name: 'Dot', who: { age: 46, male: false, seed: 5201 } }, { name: 'Gus', who: { age: 63, male: true, seed: 5202 } }];
-const SAY = {
-  open: [['Good evening. A lot has happened to {name}.', 'I took notes. I lost them.'], ['Welcome back. You missed a few things.', '{name} did not notice you were gone.'], ['Here is {name}, as you left them.', 'Roughly.'], ['We never stopped filming.', 'We are not allowed to.']],
-  whole: [['A whole life in two minutes.', 'I have seen it three times.'], ['Let us start at the very beginning.', 'It was a small beginning.']],
-  2: ['I am not crying. It is the lamp.', 'I wore my good tie for this.', 'We played it twice in the control room.', 'I have been waiting years for that one.', 'You can hear a cameraman clapping.', 'The whole crew had cake.'],
-  1: ['Good for {name}.', 'I like it when they smile.', 'Nobody told us. We had one camera on it.', 'That went better than rehearsed.', 'It is the small things.', 'My sister sent me a clip of that.', 'I would watch it again.'],
-  0: ['And that was that.', 'It is not in the script.', 'You had to be there.', 'I have no questions.', 'Make of that what you like.'],
-  '-1': ['Oh, {name}.', 'It happens to all of us.', 'We nearly looked away.', 'I did not enjoy that week.', 'It passed. It took a while.', 'They kept the lights low that day.'],
-  '-2': ['We left the camera running. Nobody spoke.', 'I still think about it.', 'There is no good angle for that.', 'We stayed with {name} all night.', 'Give us a moment.'],
-  plain: ['An ordinary day. My favourite kind.', 'Nothing happened. Beautifully.', 'Four cameras on that. Worth it.', 'This is the part people skip. Do not skip it.', 'I could watch this for hours. I have.'],
-  close: [['And now, live.', 'Do not touch the dial.'], ['That is all we have. The rest is happening now.', 'Back to {name}.'], ['More when there is more.', 'There is always more.']],
-  over: [['And that was the life of {name}.', 'Thank you for watching.']],
-};
 // in days on air, 36 or 37 of them are a year of the life (see episodes), and how many highlights each has
 export const RANGES = [['days', 'Yesterday', 1, 4], ['week', 'Last week', 7, 5], ['year', 'Last year', 37, 8], ['ten', 'Last ten years', 365, 10], ['all', 'Whole life', Infinity, 10]];
 const HELP = { scheduleFor, sceneOfEvent, dateOf };
@@ -46,7 +35,7 @@ export function makeBroadcast({ $, store, director, audio, captions, backstage, 
     captions.show(h.name + ':', text, d); if (a) { a.saying = true; a.c.say(true); } await wait(d, me).finally(() => { if (a) { a.saying = false; a.c.say(false); } });
   }
   const studio = () => director.show({ life: backstage(), day: 12000, slot: 58, hour: 21, weather: 'clear', tone: 0, entry: { sceneId: 'studio_alone', location: 'show/studio', pose: 'sit', cast: ['extra:host1', 'extra:host2'], absent: true, slot: 58, duration: 4 } });
-  /** The running order: who this is, then the highlights. A whole life has its chapters among them, and ends with how things stand. */
+  /** The running order. A whole life has its chapters among the highlights, and ends with how things stand. The others are for people who know the star: highlights, and whom they missed saying goodbye to. */
   function programme(range) {
     const c = channelAt(life, now()), over = c.state === 'over', aired = archive(life), k = over ? aired.length - 1 : aired.indexOf(c.day)      /* the last day is told by status() */, done = k > 0 ? aired.slice(0, k) : aired.slice(0, 1), last = done.at(-1), set = RANGES.find(r => r[0] === range);
     if (range === 'all') {
@@ -54,25 +43,26 @@ export function makeBroadcast({ $, store, director, audio, captions, backstage, 
       return { over, last, list: [...bio, ...top].sort((a, b) => (a.key ?? a.day) - (b.key ?? b.day)).concat(last > 400 || over ? [status(life, over ? life.deathDay - 1 : last, over)] : []) };
     }
     const span = set?.[2] ?? Math.max(1, c.n - (before ?? c.n - 1) - 1), many = set?.[3] ?? (span <= 2 ? 4 : span <= 10 ? 5 : span <= 60 ? 8 : 10);
-    return { over, last, list: [status(life, over ? life.deathDay - 1 : last, over), ...(last ? highlights(life, done.slice(-span), many, HELP) : [])] };
+    const days = done.slice(-span), since = done[done.length - days.length - 1] ?? 0;
+    return { over, last, since, list: [...(last ? highlights(life, days, many, HELP) : []), ...goodbyes(life, since, last, HELP), ...(over || !last ? [status(life, over ? life.deathDay - 1 : last, over)] : [])] };
   }
   async function recap(range) {
-    const me = ++run, { over, last, list } = programme(range), all = range === 'all', r = makeRng(life.masterSeed, 1660000 + last % 30000), pick = pickOf(r), fill = t => t.replaceAll('{name}', life.name.first), bag = {};
-    const line = k => { const b = bag[k]?.length ? bag[k] : bag[k] = [...SAY[k]]; return b.splice((r() * b.length) | 0, 1)[0]; };      // no line twice until all were used
+    const me = ++run, { over, last, list } = programme(range), all = range === 'all', dots = makeHosts(makeRng(life.masterSeed, 1660000 + last * 7 + Math.max(0, RANGES.findIndex(x => x[0] === range) + 1)), life.name.first);
+    const talk = async lines => { for (const [k, t] of lines) await speak(k, t, me); };
     hold(); unband(); captions.clear(); director.lose(); const name = life.name.first, title = all ? `The ${name} story` : range === 'since' ? 'While you were away' : RANGES.find(x => x[0] === range)[1];
     try {
       studio(); await staged(me); director.speaking = true; director.camLen = 1e9;
       band(title, `<p>${esc(life.fullName)}</p><small>with Dot and Gus</small><button data-skip>Skip</button>`, 'chyron');
-      const o = pick(all ? SAY.whole : SAY.open); await speak(0, fill(o[0]), me); await speak(1, fill(o[1]), me);
+      await talk(dots.frame(all ? 'whole' : 'open'));
       for (const [i, x] of list.entries()) {
         director.show({ life, day: x.day, slot: x.entry.slot, entry: x.entry, tone: x.tone }); await staged(me); director.speaking = false;
-        const d = dateOf(life, x.day), single = !all && list.at(-1).day === list[1]?.day; band(x.tab || (single ? slotToTime(x.entry.slot) : x.day < 365 ? 'The first year' : `Age ${ageAt(x.day)}`), `<p>${esc(x.title || x.text)}</p><small>${esc(x.small ?? `${d.name} ${d.date}`)}</small><button data-skip>Skip</button>`, 'chyron');
+        const d = dateOf(life, x.day), single = !all && new Set(list.filter(y => !y.bio).map(y => y.day)).size === 1; band(x.tab || (single ? slotToTime(x.entry.slot) : x.day < 365 ? 'The first year' : `Age ${ageAt(x.day)}`), `<p>${esc(x.title || x.text)}</p><small>${esc(x.small ?? `${d.name} ${d.date}`)}</small><button data-skip>Skip</button>`, 'chyron');
         await wait(x.bio ? 0.8 : 1.6, me);
-        if (x.lines) for (const [k, t] of x.lines) await speak(k, t, me, 2.4); else await speak(i % 2, fill(line(x.plain ? 'plain' : Math.max(-2, Math.min(2, x.tone)))), me, 3.4);
+        if (x.lines) for (const [k, t] of x.lines) await speak(k, t, me, 2.4); else { const q = dots.about(x, i % 2); for (const [k, t] of q) await speak(k, t, me, q.length > 1 ? 1.8 : 3.4); }
         await wait(0.7, me);
       }
       studio(); await staged(me); director.speaking = true; band(over ? 'Good night' : 'Back to live', `<p>${esc(life.fullName)}</p><small>with Dot and Gus</small><button data-skip>Skip</button>`, 'chyron');
-      const z = pick(over ? SAY.over : SAY.close); await speak(0, fill(z[0]), me); await speak(1, fill(z[1]), me); stop(true);
+      await talk(dots.frame(over ? 'over' : 'close')); stop(true);
     } catch (e) { if (e.message !== 'stopped') { console.warn('recap:', e); if (me === run) stop(true); } }
   }
   /** Ends the recap. `back`: return to the channel. */
