@@ -23,8 +23,10 @@ for (const ad of ADS) {
   if (!ARCHETYPES.includes(ad.who)) fail('unknown presenter', `${ad.name}: ${ad.who}`); if (!POSES.includes(ad.pose)) fail('unknown pose', `${ad.name}: ${ad.pose}`); if (ad.say.length < 2) fail('a short spot', ad.name); ad.say.forEach(t => line(t, ad.name, /\{/)); if (ad.line.length > 70) fail('a long slogan', ad.line);
   onSale.ad = ad; const s = SETS['show/advert']({ rng: makeRng(1, 200000) }); if (!s.marks.main || !s.group.children.length) fail('no set', ad.name); s.animate(1);
 }
-if (new Set(ADS.map(a => a.id)).size < ADS.length) fail('two products with one name', ''); for (const [re, ids] of PLACES) for (const id of ids.split(' ')) if (!ADS.some(a => a.id === id)) fail('unknown sponsor', `${re}: ${id}`);
-const sold = new Set(Object.entries(SCENES).flatMap(([sceneId, s]) => [0, 1, 2, 3, 4, 5, 6].map(n => sponsorOf({ sceneId, ...s, pose: s.pose }, n)?.id))); for (const a of ADS) if (!sold.has(a.id)) fail('never fits a scene', a.id);
+if (new Set(ADS.map(a => a.id)).size < ADS.length) fail('two products with one name', ''); for (const a of ADS) for (const w of a.where) if (!PLACES[w]) fail('unknown place', `${a.name}: ${w}`);
+for (const s of [ADS.map(a => a.line), ADS.map(a => a.small), ADS.map(a => a.say[0])]) if (new Set(s).size < s.length) fail('written twice', s.find((x, i) => s.indexOf(x) !== i));
+for (const a of ADS) if (a.small.length > 60) fail('long small print', a.small);
+const sold = new Set(Object.entries(SCENES).flatMap(([sceneId, s]) => Array.from({ length: 80 }, (_, i) => i).map(n => sponsorOf({ sceneId, ...s, pose: s.pose }, n)?.id))); for (const a of ADS) if (!sold.has(a.id)) fail('never fits a scene', a.id);
 // the awards
 const START = Date.parse('2026-12-30T00:00:00Z'), now = START + 40 * 864e5 + 432e5, N = +process.argv[2] || 60, list = [], won = {}; let quiet = 0, slow = 0;
 for (let i = 0; i < N; i++) {

@@ -79,11 +79,12 @@ export function makeBroadcast({ $, store, director, audio, captions, backstage, 
     try { await play(me, async (lines, fill = t => t) => { for (const [i, t] of lines.entries()) await speak(i % 2, fill(t), me); }); if (me === run) stop(true); } catch (e) { if (e.message !== 'stopped') { console.warn(name + ':', e); if (me === run) stop(true); } }
   }
   const desk = async (decor, me) => { studio(decor); await staged(me); director.speaking = true; director.camLen = 1e9; };
+  const heard = () => { try { return JSON.parse(store.get('adverts')) || []; } catch { return []; } };      // most of them have to come round before one is shown again
   /** One advert. Skipping it goes on with the show. */
   async function advert(me, r) {
-    const ad = pickOf(r)(ADS); onSale.ad = ad; skipping = false; captions.show();
+    const had = heard(), fresh = ADS.filter(a => !had.includes(a.id)), ad = pickOf(r)(fresh); store.set('adverts', JSON.stringify([...had, ad.id].slice(-(ADS.length - 40)))); onSale.ad = ad; skipping = false; captions.show();
     try {
-      director.show({ life: backstage(), day: 12000, slot: 24, hour: 13, weather: 'clear', tone: 2, entry: { sceneId: 'advert_alone', location: 'show/advert', pose: ad.pose, cast: ['extra:' + ad.who], absent: true, slot: 24, duration: 4 } }); director.speaking = false;
+      director.show({ life: backstage(), day: 12000 + ADS.indexOf(ad) * 7      /* another day, another presenter */, slot: 24, hour: 13, weather: 'clear', tone: 2, entry: { sceneId: 'advert_alone', location: 'show/advert', pose: ad.pose, cast: ['extra:' + ad.who], absent: true, slot: 24, duration: 4 } }); director.speaking = false;
       band('Advert', `<p>${esc(ad.title)}</p><small>${esc(ad.small)}</small><button data-skip="ad">Skip</button>`, 'chyron'); await staged(me); director.camLen = 1e9; await wait(0.8, me);
       for (const [i, t] of ad.say.entries()) { if (i && i === ad.say.length - 1) director.cut(Math.max(1, director.stageNow?.cams?.findIndex(c => c.name === 'PACK SHOT') ?? 1)); await speak(i % 2, t, me, 2.2); } await wait(1, me);
     } catch (e) { if (e.message !== 'skipped') throw e; } finally { skipping = false; }
