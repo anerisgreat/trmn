@@ -1,6 +1,6 @@
 // main.js — boots the channel and wires picture, clock, desk and programme guide together.
 import { Director, loadStage, isAround } from '../render/director.js';
-import { makeLife, castLife, eventScenes, dateOf, milestones, ageAt, num, esc, slotToTime, epitaph, statGroups, awards, getDay, stateOn, scheduleFor, makeRng, YEAR, placeOn, mealOn, skyAt, hourOf } from './data.js';
+import { makeLife, castLife, eventScenes, dateOf, milestones, ageAt, num, esc, slotToTime, epitaph, statGroups, awards, getDay, stateOn, scheduleFor, makeRng, YEAR, placeOn, mealOn, skyAt, hourOf, HOBBIES, firstOf, climateOf } from './data.js';
 import { Player } from './player.js';
 import { makeTimeline } from './timeline.js';
 import { TABS, RENDER } from './panels.js';
@@ -33,11 +33,13 @@ const nowSeed = () => (Date.now() / 1000) | 0;
 // ── Picture ────────────────────────────────────────────────────────────────
 let director;
 try { director = new Director($('c'), { still }); } catch (e) { $('splash').innerHTML = '<p>This broadcast needs WebGL 2.</p>'; throw e; }
-const audio = makeAudio({ store }); let tone = 0, airedEvent = '';
+const audio = makeAudio({ store, onSong: s => nowPlaying(s) }); let tone = 0, airedEvent = '';
 new ResizeObserver(() => director.resize()).observe($('stage'));
 director.onCamera = (name, i, n) => { $('cam').textContent = `CAM ${String(i + 1).padStart(2, '0')}  ${name}`; $('cam').setAttribute('aria-label', `Camera ${i + 1} of ${n}, ${name}. Next camera`); };
 director.onStage = i => { $('c').setAttribute('aria-label', `${i.camera ? '' : 'Test card. '}${$('scene-label').textContent}, ${i.location?.replace(/[/_]/g, ' ')}`); sceneSound(i); };
 director.onTurn = (who, main) => mode === 'recap' ? undefined : captions.turn(main) ?? audio.turn(who, main);      // during a recap the hosts talk over the pictures
+/** A small label when a song begins, as on the music channels: its name and who plays it. */
+function nowPlaying(s) { const el = $('song'); if (mode === 'recap' || mode === 'gate' || !s || !audio.on || !audio.level.music) return; el.innerHTML = `<i>♪</i><b>${esc(s.title)}</b><span>${esc(s.band)}</span>`; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
 /** Who is who in the picture: a name, what they are to the star, and for how long. */
 function roll() {
   const el = $('cast'); if (el.hidden || !life) return; const i = director.info(), first = life.name.first, day = i.day ?? 0, seen = new Map(), his = life.traits.sex ? 'his' : 'her';
@@ -53,15 +55,23 @@ function roll() {
 const KIN = { mother: ['mother', 'mother'], father: ['father', 'father'], child: ['daughter', 'son'], sibling: ['sister', 'brother'], grandchild: ['granddaughter', 'grandson'], great_grandchild: ['great-granddaughter', 'great-grandson'], spouse: ['wife', 'husband'], partner: ['girlfriend', 'boyfriend'], coworker: ['colleague', 'colleague'], adult: ['passer-by', 'passer-by'], elder: ['older passer-by', 'older passer-by'], teen: ['teenager', 'teenager'], child_extra: ['child', 'child'] };
 director.onSnow = v => audio.snow(v); addEventListener('visibilitychange', () => audio.snow(0));
 const captions = makeCaptions({ el: $('captions'), audio, store, onChange: on => $('cc').setAttribute('aria-pressed', on) }); $('cc').setAttribute('aria-pressed', captions.on);
-function sceneSound(i) { if (!life) return; roll(); audio.scene({ ...i, tone }, life.masterSeed); if (mode === 'recap') return; subtitles(); if (!captions.on) for (const t of director.talkers()) audio.prepare(t.who, t.main); }
+function sceneSound(i) { if (!life) return; roll(); {
+  const p = director.stageNow?.partner, who = p?.id && life.people.get(p.id), day = i.day ?? 0; audio.scene({ ...i, sceneId: i.sceneId ?? player.entry?.sceneId, pose: director.stageNow?.entry?.pose ?? player.entry?.pose, tone, event: airedEvent, age: day / YEAR, name: life.name.first, guest: who && !p.pet ? { seed: who.seed, name: firstOf(who) } : null, climate: climateOf(life.masterSeed).id, holiday: dateOf(life, day).holiday }, life.masterSeed); } if (mode === 'recap') return; subtitles(); if (!captions.on) for (const t of director.talkers()) audio.prepare(t.who, t.main); }
 const RELATION = { spouse: ['wife', 'husband'], partner: ['girlfriend', 'boyfriend'], mother: ['mom', 'mom'], father: ['dad', 'dad'], child: ['daughter', 'son'], sibling: ['sister', 'brother'], grandmother: ['grandma', 'grandma'], grandfather: ['grandpa', 'grandpa'], grandchild: ['little granddaughter', 'little grandson'], friend: ['friend', 'friend'], coworker: ['friend from work', 'friend from work'], boss: ['boss', 'boss'] };
-const SKIES = { rain: 'rainy', snow: 'snowy', clear: 'sunny', fog: 'foggy', cloudy: 'cloudy', storm: 'stormy' };
+const LOUD = new Set(['studio_light_falls', 'deja_vu_day', 'radio_glitch', 'sky_tear', 'rain_only_here', 'seen_that_extra']);
+/** Everything the story teller may know about this moment. */
+function moment() {
+  const s = director.stageNow, a = s?.main, e = player.entry; if (!a?.star || !a.c.who || !e || !life) return null;
+  const day = player.day, h = hourOf(player.slot), w = skyAt(life, day, h, force.weather), st = stateOn(life, day), news = [...life.events].reverse().filter(x => x.day <= day && day - x.day < 60 && (Math.abs(x.tone) >= 1 || LOUD.has(x.id))).slice(0, 4).map(x => ({ id: x.id, ago: day - x.day }));
+  return { a: life.name.first, whoA: a.c.who, location: e.location, sceneId: e.sceneId, pose: e.pose, meal: mealOn(life, day, e)?.name?.toLowerCase() || '', weather: w.storm ? 'storm' : w.kind, night: h < 6 || h > 20, tone, news, hobby: HOBBIES[st.hobby], traits: life.traits, holiday: dateOf(life, day).holiday || '', awake: e.pose !== 'sleep' && !e.absent && a.c.who.age >= 4, seed: life.masterSeed, key: day * 97 + Math.floor(player.slot) };
+}
 /** Tell the story teller who is talking and what about. */
 function subtitles() {
-  const s = director.stageNow, a = s?.main, b = s?.partner; if (!['watch', 'retro'].includes(mode) || !s?.talks || !a?.star || !a.c.who || !b?.c.who || Math.min(a.c.who.age, b.c.who.age) < 2 || !player.entry) return captions.scene(null);
-  const e = player.entry, role = String(b.role || 'adult').replace(/_\d+$/, '').replace(/^(ma|pa)ternal_/, ''), rel = RELATION[role]?.[+!!b.c.who.male], kid = b.c.who.age < 14, w = skyAt(life, player.day, hourOf(player.slot), force.weather), h = hourOf(player.slot);
-  captions.scene({ a: life.name.first, b: b.name || `the ${/^(adult|elder|teen|child)$/.test(role) ? (kid ? (b.c.who.male ? 'boy' : 'girl') : b.c.who.male ? 'man' : 'woman') : role.replace(/_/g, ' ')}`, relation: b.name && rel ? `${life.traits.sex ? 'his' : 'her'} ${rel} ` : '', whoA: a.c.who, whoB: b.c.who,
-    location: e.location, pose: e.pose, meal: /eat/.test(e.pose) ? mealOn(life, player.day, e)?.name?.toLowerCase() : '', weather: h < 6 || h > 19 ? '' : SKIES[w.kind], tone, event: airedEvent, seed: life.masterSeed, key: player.day * 97 + Math.floor(player.slot) });
+  const s = director.stageNow, d = moment(), b = s?.partner; if (!['watch', 'retro'].includes(mode) || !d || d.whoA.age < 2) return captions.scene(null);
+  if (!s.talks) return captions.scene(b || /^(final_|funeral)/.test(d.sceneId) ? null : { ...d, b: null, whoB: null, relation: '' });
+  if (!b?.c.who || b.c.who.age < 2) return captions.scene(null);
+  const role = String(b.role || 'adult').replace(/_\d+$/, '').replace(/^(ma|pa)ternal_/, ''), rel = RELATION[role]?.[+!!b.c.who.male], kid = b.c.who.age < 14;
+  captions.scene({ ...d, b: b.name || `the ${/^(adult|elder|teen|child)$/.test(role) ? (kid ? (b.c.who.male ? 'boy' : 'girl') : b.c.who.male ? 'man' : 'woman') : role.replace(/_/g, ' ')}`, relation: b.name && rel ? rel : '', whoB: b.c.who });
 }
 
 function air(p, instant) {
@@ -299,13 +309,14 @@ async function share() {
   try { await navigator.clipboard.writeText(u.href); toast('Link copied'); } catch { history.replaceState(null, '', u); toast('The link is in the address bar'); }
 }
 
-initTalk({ form: $('talk'), input: $('msg'), reply: $('reply'), who: () => ({ first: life?.name.first || 'The star', male: !!life?.traits.sex, age: ageAt(player.day) }), rng: () => makeRng(life.masterSeed, 1500000 + player.day), onSpeak: on => director.speak(on), onReply: text => { const s = director.stageNow?.main; return s?.c.who ? audio.say(text, s.c.who) : 0; } });
+initTalk({ form: $('talk'), input: $('msg'), reply: $('reply'), who: () => ({ first: life?.name.first || 'The star' }), warm: () => captions.warm(), onSpeak: on => director.speak(on),
+  ask: text => { const d = moment(); return d && d.whoA.age >= 2 ? captions.answer(d, text, makeRng(life.masterSeed, 1500000 + (Date.now() / 1000 | 0) % 90000)) : ''; }, onReply: text => { const s = director.stageNow?.main; return s?.c.who ? audio.say(text, s.c.who) : 0; } });
 
 // ── On air ─────────────────────────────────────────────────────────────────
 window.__show = {
   goto: ({ seed, day, slot } = {}) => seed != null && (seed >>> 0) !== life?.masterSeed ? tune(seed, { day, slot }) : player.goto(day ?? player.day, slot ?? player.slot, { instant: true }),
   setScene(id) { import('../schedule.js').then(({ SCENES }) => { const s = SCENES[id]; player.entry && director.show({ life, day: player.day, slot: player.slot, hour: force.hour, weather: force.weather, entry: s ? { ...s, sceneId: id, slot: player.slot, duration: 4 } : { ...player.entry, location: id } }, { instant: true }); }); },
-  get lifeRef() { return life; }, pause, speed, end: () => player.finish(), info: () => ({ ...director.info(), mode, seed: life?.masterSeed, paused: player.paused, speed: player.speed, entry: player.entry }), director, player, broadcast, captions,
+  get lifeRef() { return life; }, pause, speed, end: () => player.finish(), info: () => ({ ...director.info(), mode, seed: life?.masterSeed, paused: player.paused, speed: player.speed, entry: player.entry }), director, player, broadcast, captions, audio,
 };
 const a = readAddress();
 if (a.low || store.get('low')) director.setQuality(true);

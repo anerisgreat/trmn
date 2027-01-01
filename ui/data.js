@@ -1,5 +1,5 @@
 // data.js — one tidy view of a life for the UI, on top of life.js, schedule.js and chronicle.js.
-import { simulateLife, getDay, makeRng } from '../life.js';
+import { simulateLife, getDay, makeRng, HOBBIES } from '../life.js';
 import { EVENT_INFO as INFO } from '../life.js';
 import { stateOn, jobOn } from '../render/director.js';
 import { buildChronicle, statsUpTo } from '../chronicle.js';
@@ -107,4 +107,5 @@ export function statGroups(life, day) {
   for (const s of statsUpTo(life, day)) { if (!groups.has(s.group)) groups.set(s.group, []); groups.get(s.group).push({ id: s.id, label: s.label, raw: s.value, value: show(s) }); }
   return [...groups].map(([title, items]) => ({ title, items }));
 }
-export { makeRng, INFO };
+export { makeRng, INFO, HOBBIES };
+export const climateOf = seed => World.climateOf(seed);

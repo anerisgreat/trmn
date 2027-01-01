@@ -23,6 +23,7 @@
 // scenes with `needs` for the weather that they are about (NEEDS).
 
 import { makeRng } from './life.js';
+import { ADVENTURES } from './adventures.js';
 import * as World from './world.js';
 import { birthDoy, seasonOf, phaseOf, weatherAt } from './world.js';
 
@@ -1559,6 +1560,8 @@ export const SCENES = {
   final_death_care:     s('The night nurse stops at the door', 'care_home', 1, 1, 2, 'sleep', ['extra:nurse']),
   final_death_child:    s('The nurses speak quietly', 'hospital/room',   1, 1, 2, 'sleep', ['parents', 'extra:nurse']),
   final_empty_set:      s('The light stays on',     'home/living_room',  8, 1, 48, 'idle', [], { absent: true, filler: true }),
+  // Everything in adventures.js: scenes that only play when it happens.
+  ...Object.fromEntries(ADVENTURES.flatMap(a => a.scenes.map(x => [x.id, s(x.label, x.location, x.dur, Math.max(1, x.dur >> 1), Math.min(24, x.dur + 4), x.pose, x.cast)]))),
   final_control_room:   s('Nobody says cut',        'show/control_room', 1, 1, 2, 'idle', ['extra:director_man', 'extra:camera_operator'], { absent: true }),
 };
 
@@ -1839,6 +1842,9 @@ export const EVENT_STAGING = {
   seen_that_extra:        ev('seen_that_extra@26:2 seen_that_extra_bus@40:2 control_room_glimpse@42:1'),
   rain_only_here:         ev('rain_only_here@20:2 control_room_glimpse@22:1'),
   sky_tear:               ev('sky_tear@36:3 sky_tear_repair@39:1 control_room_glimpse@40:1'),
+
+  // Things that begin in the middle of the day take the day off, unless they happen at school or at work.
+  ...Object.fromEntries(ADVENTURES.map(a => [a.id, ev(a.scenes.map(x => `${x.id}@${x.at}:${x.dur}`).join(' '), a.is.has('school') ? { school: 1 } : a.is.has('work') ? { work: 1 } : a.is.has('free') || a.scenes.some(x => x.at > 10 && x.at < 37) ? { free: 1 } : {})])),
 
   // The last day is cut short by lastAct(); these mark it.
   premature_death:        ev('', { free: 1, final: 1 }),
@@ -2717,7 +2723,7 @@ function birthdayStaging(c) {
 }
 
 function collectStaging(c, events) {
-  const list = [], seen = new Set();
+  const list = [], seen = new Set(), shown = new Set(), fresh = x => !shown.has(x.split('@')[0]);
   const add = st => { if (st) list.push({ ...st, after: st.today ?? st.after, s: st.s.filter(Boolean).map(x => {
     const [, id, at, dur] = /^(\w+)@(\d+):(\d+)$/.exec(x); return { id, at: +at, dur: +dur }; }) }); };
   for (const e of events) {
@@ -2727,13 +2733,13 @@ function collectStaging(c, events) {
     const def = EVENT_STAGING[e.id];
     const st = typeof def === 'function' ? def(c, e) : def;
     seen.add(key);
-    if (st) add({ ...st, today: AFTERMATH[e.id] && ruleOf(c, e).today, s: st.s.filter(x => !seen.has(x)) });
-    if (st) st.s.forEach(x => seen.add(x));
+    if (st) add({ ...st, today: AFTERMATH[e.id] && ruleOf(c, e).today, s: st.s.filter(fresh) });
+    if (st) st.s.forEach(x => shown.add(x.split('@')[0]));
   }
   // Good news is told at home the same evening.
   const good = !c.final && !c.care && !c.dorm && !c.after?.stay && list.length === 1 && list[0].s.length && !list[0].free && !list[0].today && !list[0].trip && c.age >= 4 && [...c.ids].find(id => TOLD.has(id));
   if (good) { const { at, dur } = list[0].s.at(-1), slot = Math.max(52, at + dur + 2); if (slot <= 58) add(ev(c.age < 18 ? `good_news_told@${slot}:2` : c.couple ? `good_news_toast@${slot}:2` : `good_news_call@${slot}:1`)); }
-  if (!c.final) for (const st of c.after?.staged ?? []) add({ ...st, s: st.s.filter(x => !seen.has(x)) });
+  if (!c.final) for (const st of c.after?.staged ?? []) add({ ...st, s: st.s.filter(fresh) });
   if (!c.final && !c.after?.stay && !list.some(x => x.today)) {
     const heavy = list.some(x => inWard(x));
     if (c.cal.birthday && !heavy && !c.ids.has('big_birthday')) add(birthdayStaging(c));
@@ -2767,7 +2773,7 @@ function placeForced(staging, lo, hi) {
   for (const st of list) {
     let from = lo;
     let shift = 0;
-    if (inWard(st) && others.length) {
+    if (inWard(st) && st.s.length && others.length) {
       const end = Math.max(...placed.map(p => p.b)), total = st.s.reduce((n, x) => n + x.dur, 0);
       if (end + total <= hi) { shift = Math.max(0, end + 1 - st.s[0].at); from = Math.min(end + 1, hi - total); }
     }
@@ -3112,10 +3118,12 @@ const SOLO = /alone|insomnia|diary|call|typed|crying|secret|work_|_letter|money/
 // Two who live together are mostly in the same room of an evening, whatever else is going on.
 const joins = (c, sc, id, slot) => c.couple && !c.tense && !c.after?.stay && /^home\/(living_room|kitchen|dining_room|yard|balcony)/.test(sc.location) && /^(sit|sit_eat|sit_read|sit_drink|cook|clean|think|knit)$/.test(sc.pose) &&
   !SOLO.test(id) && !sc.absent && (slot >= 46 || c.cal.weekend && slot >= 14) && mix(c.seed + slot, c.day) < (slot >= 46 ? 0.75 : 0.45);
+const EXTRAORDINARY = new Set(ADVENTURES.flatMap(a => a.scenes.map(x => x.id)));
 function castFor(c, sc, id, slot) {
   const out = [];
   if (PARTING.test(id)) return [...sc.cast.map(x => x === 'spouse' || x === 'extra:adult' ? (c.ids.has('divorce') ? 'spouse' : 'partner') : x)];
   for (let x of sc.cast) {
+    if (EXTRAORDINARY.has(id) && ((x === 'child' || x === 'children') && !(c.t.numChildren > 0) || x === 'grandchild' && !(c.t.grandchildren > 0) || x === 'pet' && !(c.t.pet > 0))) continue;
     if (x === 'partner' && c.t.married) x = 'spouse';
     else if (x === 'spouse' && !c.t.married && c.t.inRelationship) x = 'partner';
     if (x === 'spouse' && !c.t.married) continue;

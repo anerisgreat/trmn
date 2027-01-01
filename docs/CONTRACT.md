@@ -184,3 +184,15 @@ Modes in `ui/main.js`: `gate`, `watch`, `retro` (finished lives only), `dev` (`?
 `occasion(ms)` → `{ id, key, name, text, decor, lines }`, `{ solemn: true }` or null, by the viewer's own calendar. `solemn` or a heavy event (tone ≤ −2) in the last five days: no adverts, no birthday.
 Before `director.show`, set `dressed.decor` (a key of `DECOR`) for `show/studio` and `onSale.ad` (a row of `ADS`) for `show/advert`; both live in `render/sets/studio.js`.
 Awards: Friday to Sunday, the last seven days on air of up to 12 channels. The guide worker takes `{ awards: true, names, ms }` and answers `{ awards: [...] }`; a channel in mourning is left out.
+
+## Adventures (adventures.js)
+One row per experience; the columns are explained at the top of the file. A row becomes an event id (life.js), its scenes `<id>`, `<id>_then`, `<id>_last` (schedule.js) and a line in the chronicle. Weather conditions make the event wait up to 12 days for a fitting day.
+`taste(seed, id)` is fixed for life: 55 % of all things never interest somebody, 12 % come back every chance there is. For 16 days after a heavy event nothing from this table happens. Cast tokens for children, grandchildren and pets are left out where there are none.
+render/things.js: `THINGS[sceneId] = [where, rng => group]`, where = front | side | back | sky. Standing on y = 0, looking towards +z, no lights of its own.
+
+## Beds
+A set marks a bed with `group.userData.bed = { w, l, y (mattress top), color, second, drop?, ward?, made? }`; `made` is the cover of the empty bed (live) and disappears when somebody lies in it. The director lays one duvet over everybody in the bed; `character.cover(on, holds)` then hides arms and legs, `wrap()` turns a baby into a parcel (always under half a year).
+
+## Music and subtitles
+`audio.scene(info)` gets the scene: location, sceneId, pose, tone, event, age, clock, weather, climate, holiday, guest (the person's seed and name). `compose(c)` in ui/score.js is pure and runs in Node: `{ style, title, band, beat, bars, bar() }`, notes `{ t, d, i (instrument), n (MIDI), v, part }`. PRNG offsets 1700000-1899999.
+ui/scenario.js is pure too: `makeScript(d)` → the prompt for one scene.

@@ -211,7 +211,7 @@ ul.plain small { display: block; opacity: .65; }
 #band.chyron .body { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 26px; min-width: min(480px, 100vw); } #band.chyron small { grid-column: 1; } #band [data-skip] { grid-column: 2; grid-row: 1 / span 2; color: var(--soft); font-size: 14px; height: 38px; padding: 0 8px; } #band [data-skip]:hover { color: var(--text); }
 .picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .picks button { height: 38px; padding: 0 15px; background: var(--desk-3); font-size: 14px; font-weight: 600; } .picks button:hover { background: var(--line); } .picks .first { background: var(--butter); color: #23252e; } .picks .first:hover { background: #ffe4a6; } .picks .no { background: none; color: var(--soft); }
 #stage:has(#band:not([hidden])) :is(.lower, #remote) { visibility: hidden; }
-#captions { position: absolute; left: 50%; bottom: 184px; transform: translateX(-50%); width: max-content; max-width: min(680px, 90%); z-index: 4; text-align: center; font-size: 20px; line-height: 1.4; background: rgb(12 13 18 / .74); padding: 4px 14px; text-wrap: balance; } #captions:empty { display: none; } #captions b { color: var(--butter); font-weight: 600; }
+#captions { position: absolute; left: 50%; bottom: 184px; transform: translateX(-50%); width: max-content; max-width: min(680px, 90%); z-index: 4; text-align: center; font-size: 20px; line-height: 1.4; background: rgb(12 13 18 / .74); padding: 4px 14px; text-wrap: balance; } #captions:empty { display: none; } #captions b { color: var(--butter); font-weight: 600; } #captions.thought { font-style: italic; background: rgb(12 13 18 / .5); } #captions.thought b { font-style: normal; }
 [data-mode=gate] #captions, [data-mode=dev] #captions { display: none; }
 @media (max-width: 760px) { #crawl { font-size: 13px; } #crawl b { padding-left: 12px; } [data-mode=watch] .lower { bottom: 98px; } [data-mode=watch] .lower > *, #band .tab, #band .body { padding-left: 12px; } #band { bottom: 34px; width: 100%; max-width: none; } #band.chyron .body { min-width: 0; } #band p { font-size: 21px; } #captions { bottom: 232px; font-size: 17px; } [data-mode=watch] #remote { bottom: 46px; }
   #recent li { height: 44px; } #recent li [data-do=go] { grid-template-columns: 32px minmax(0, 5.500em) minmax(0, 1fr); gap: 8px; padding-left: 10px; } }
@@ -223,3 +223,10 @@ ul.plain small { display: block; opacity: .65; }
 #people[aria-pressed=true], #cc[aria-pressed=true] { color: var(--butter); }
 [data-mode=recap] #cast, [data-mode=gate] #cast { display: none; }
 @media (max-width: 760px) { #cast { left: 0; top: 52px; max-height: 42%; } }
+
+/* What is playing: comes in from the left, stays a moment, leaves. */
+#song { position: absolute; left: 0; bottom: 34%; margin: 0; z-index: 3; display: grid; grid-template-columns: auto auto; column-gap: 12px; padding: 7px 20px 8px 28px; background: rgb(12 13 18 / .62); border-left: 3px solid var(--butter); font-size: 15px; line-height: 1.35; opacity: 0; visibility: hidden; pointer-events: none; }
+#song i { grid-row: span 2; align-self: center; font-style: normal; font-size: 20px; color: var(--butter); } #song span { grid-column: 2; font-size: 13px; opacity: .72; } #song.on { animation: song 7.5s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes song { 0% { transform: translateX(-100%); opacity: 1; visibility: visible; } 9%, 88% { transform: none; opacity: 1; visibility: visible; } 100% { transform: translateX(-100%); opacity: 1; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { #song.on { animation: song-still 7.5s both; } @keyframes song-still { 0%, 92% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } } }
+@media (max-width: 760px) { #song { bottom: 46%; padding-left: 14px; font-size: 14px; } } [data-mode=gate] #song, [data-mode=recap] #song { display: none; }

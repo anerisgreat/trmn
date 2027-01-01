@@ -317,8 +317,9 @@ function wetGround(ctx) {
 /** Mattress top y = 0.72. Head at -z. */
 export function wardBed({ blanket = PAL.mint, l = 2.1 } = {}) {
   const g = group(box(0.98, 0.1, l, PAL.fog, 0, 0.42, 0), box(0.94, 0.2, l - 0.08, PAL.white, 0, 0.52, 0), box(1, 0.5, 0.06, PAL.steel, 0, 0.5, -l / 2), box(1, 0.36, 0.06, PAL.steel, 0, 0.5, l / 2), box(0.62, 0.13, 0.38, PAL.white, 0, 0.72, -l / 2 + 0.28));
-  g.add(box(1, 0.09, 0.62, blanket, 0, 0.66, l / 2 - 0.42), box(0.5, 0.3, 1.2, PAL.steel, 0, 0.12, 0));
+  const made = live(group(box(1, 0.09, 0.62, blanket, 0, 0.66, l / 2 - 0.42))); g.add(made, box(0.5, 0.3, 1.2, PAL.steel, 0, 0.12, 0));
   for (const x of [-1, 1]) { g.add(box(0.03, 0.03, 0.9, PAL.steel, x * 0.52, 0.95, -0.25), ...[-0.65, -0.25, 0.15].map(z => box(0.03, 0.4, 0.03, PAL.steel, x * 0.52, 0.56, z))); for (const z of [-0.8, 0.8]) g.add(rot(cyl(0.08, 0.08, 0.06, PAL.ink, x * 0.42 + 0.03, 0.08, z, 8), 0, 0, PI / 2)); }
+  g.userData.bed = { w: 0.84, l, y: 0.725, drop: 0.13, color: blanket, second: PAL.white, ward: true, made };
   return g;
 }
 export const LIE = 0.74;

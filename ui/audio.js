@@ -2,19 +2,10 @@
 // show's own language (voice.js). Nothing is created or downloaded until the sound is switched on.
 import { makeRng } from '../life.js';
 import { RATE } from './voice.js';
+import { compose } from './score.js';
+import { makeBand } from './band.js';
 
-const AHEAD = 2.2, hz = m => 440 * 2 ** ((m - 69) / 12);
-// Four bars each: root (semitones above the key) and the notes of the chord above that root.
-const M7 = [0, 4, 7, 11, 14], m9 = [0, 3, 7, 10, 14], D9 = [0, 4, 10, 14, 17], m7 = [0, 3, 7, 10], ADD9 = [0, 4, 7, 14], M6 = [0, 4, 7, 9], mM = [0, 3, 7, 9], SUS = [0, 5, 7, 14], D13 = [0, 4, 10, 16, 21];
-const SONGS = {
-  warm: [[[5, M7], [4, m7], [2, m9], [0, M7]], [[0, M7], [9, m9], [2, m9], [7, D9]], [[2, m9], [7, D9], [0, M7], [9, m9]], [[0, M7], [5, M7], [4, m7], [9, m9]], [[5, M7], [7, D9], [4, m7], [9, m9]], [[0, M6], [2, m9], [5, M7], [7, SUS]], [[9, m9], [2, m9], [7, D13], [0, M7]], [[5, M7], [5, mM], [4, m7], [9, D9]], [[0, ADD9], [4, m7], [5, M7], [5, mM]]],
-  low: [[[9, m9], [4, m7], [5, M7], [0, ADD9]], [[2, m9], [5, mM], [0, M7], [9, m9]], [[4, m7], [5, M7], [9, m9], [7, SUS]], [[9, m9], [2, m9], [4, m7], [5, M7]], [[5, ADD9], [4, m7], [2, m9], [2, m9]], [[9, m9], [5, M7], [2, m9], [4, m7]], [[2, m9], [9, m7], [5, M7], [9, m9]], [[9, m9], [7, SUS], [5, M7], [4, m7]], [[2, m9], [4, m7], [9, m9], [9, m7]], [[5, M7], [5, mM], [0, ADD9], [9, m9]]],
-  still: [[[0, M7], [9, m9], [5, M7], [5, M7]], [[2, m9], [0, ADD9], [5, M7], [0, SUS]], [[5, ADD9], [4, m7], [5, ADD9], [0, M7]], [[0, ADD9], [5, M7], [0, ADD9], [9, m9]], [[5, M7], [0, ADD9], [5, M7], [2, m9]], [[0, M7], [0, SUS], [5, M7], [5, mM]], [[9, m9], [5, ADD9], [0, ADD9], [7, SUS]]],
-  bright: [[[5, M7], [7, D9], [0, M6], [9, m7]], [[0, M7], [2, m9], [4, m7], [5, M7]], [[2, m9], [5, M7], [0, M6], [7, SUS]], [[0, M6], [0, M7], [5, M7], [5, mM]], [[9, m7], [7, SUS], [5, M7], [7, D9]], [[0, M6], [9, m7], [5, M7], [7, D9]], [[0, M7], [7, SUS], [5, M7], [0, M6]], [[5, M7], [0, M6], [2, m9], [7, D13]], [[0, ADD9], [5, ADD9], [9, m7], [5, M7]]],
-};
-// A song is a row of sections of bars; U is A once more, a little higher. A and B have their own chords and tune; what plays grows and thins out.
-const FORMS = [['i4', 'A8', 'B8', 'C8', 'b4', 'A8', 'B8', 'U8', 'o4'], ['i2', 'C8', 'A8', 'C8', 'B8', 'b4', 'U8', 'C4', 'o4'], ['i4', 'A8', 'b4', 'B8', 'A8', 'b2', 'C8', 'U8', 'o4'], ['b4', 'A8', 'B8', 'A8', 'C8', 'B8', 'o4'], ['i4', 'A8', 'B8', 'A8', 'b4', 'B8', 'A8', 'o4'], ['i2', 'A8', 'A8', 'B8', 'b4', 'A8', 'B4', 'o4'], ['i4', 'B8', 'A8', 'b2', 'B8', 'A8', 'A4', 'o2'], ['i4', 'A8', 'B8', 'C8', 'A8', 'b4', 'C8', 'o4']];
-const PENTA = [0, 2, 4, 7, 9, 12, 14, 16];
+const AHEAD = 1.8;
 // Words the speech model knows from its training, so that the babble flows.
 const WHO = ['the bird', 'a stone', 'the light', 'the wind', 'the water', 'a small boat', 'the old man', 'a tall tree', 'the long path', 'that sound', 'the red door', 'the dark room'];
 const DOES = ['moves', 'sits', 'falls', 'rises', 'waits', 'turns', 'stays', 'lands', 'flows', 'rests', 'runs', 'finds', 'holds'];
@@ -26,9 +17,9 @@ const PLACES = [
   ['hum', /office|factory|lab|control_room|kitchen|laundr|warehouse|call_center|mechanic|basement/],
 ];
 
-export function makeAudio({ store }) {
+export function makeAudio({ store, onSong = () => {} }) {
   let ctx = null, on = false, scene = null, seed = 1, timer = 0, paused = false, speakJob = 0;
-  let master, music, room, voice, noise, layers = [], song = null, worker = null, jobs = new Map(), queue = [], working = false, lines = new Map(), playing = null, broken = false, snowG = null;
+  let master, music, stage, talk, thin, tape, room, voice, noise, layers = [], worker = null, jobs = new Map(), queue = [], working = false, lines = new Map(), playing = null, broken = false, snowG = null;
   const level = { music: +(store.get('vol.music') ?? 60), room: +(store.get('vol.room') ?? 60), voice: +(store.get('vol.voice') ?? 70) };
 
   // ── Plumbing ─────────────────────────────────────────────────────────────
@@ -38,7 +29,7 @@ export function makeAudio({ store }) {
     ctx = new AudioContext(); const squash = ctx.createDynamicsCompressor(); squash.threshold.value = -16; squash.ratio.value = 4; squash.connect(ctx.destination);
     master = gain(0, squash);
     noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate); { const r = makeRng(7, 1700000), d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1; }
-    const tape = filter('lowpass', 3200, 0.4, master); music = gain(0, tape); room = gain(0, master);
+    tape = filter('lowpass', 12000, 0.4, master); thin = filter('highpass', 35, 0.4, tape); talk = gain(1, thin); stage = gain(1, talk); music = gain(0, stage); room = gain(0, master); band = makeBand(ctx, music);
     const mic = filter('highpass', 140, 0.5, filter('lowpass', 3500, 0.6, filter('lowpass', 3700, 0.9, master))), air = ctx.createConvolver(), len = ctx.sampleRate * 0.35, ir = ctx.createBuffer(2, len, ctx.sampleRate), r = makeRng(8, 1700000);
     for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (r() * 2 - 1) * (1 - i / len) ** 4; } air.buffer = ir;
     voice = gain(0, mic); const wet = gain(0.16, mic); air.connect(wet); voice.connect(air);
@@ -50,57 +41,34 @@ export function makeAudio({ store }) {
   function puff(to, t, { f, q = 1, d = 0.08, v = 0.2, type = 'highpass', a = 0.002 }) { const s = ctx.createBufferSource(), g = gain(0, to), b = filter(type, f, q, g); s.buffer = noise; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); s.connect(b); s.start(t, (t * 1.7) % 3.5, a + d + 0.05); s.onended = () => g.disconnect(); }
 
   // ── Music ────────────────────────────────────────────────────────────────
-  // Songs last three to five minutes and follow each other; the mood of the scene picks the next one, or cuts in at the bar.
-  let songs = 0;
+  // score.js writes, band.js plays. Songs last two to four minutes and follow each other. Another mood, a guitar on somebody's knee or
+  // the studio brings another one, at the next bar, once the band has worked out its first notes.
+  let band = null, song = null, coming = null, songs = 0, recent = [], stung = '';
+  const near = re => re.test(`${scene?.sceneId || ''} ${scene?.location || ''}`);
   function moodNow() {
-    const h = scene?.clock ?? scene?.hour ?? 12, id = scene?.sceneId || '', loc = scene?.location || '';
-    if (/sleep|insomnia/.test(id) || h < 6 || h >= 23) return 'still';
-    if ((scene?.tone ?? 0) < 0 || /funeral|cemetery|bedside|final_/.test(id + loc)) return 'low';
-    return (scene?.tone ?? 0) > 0 || /festival|party|beach|playground|amusement|picnic|birthday/.test(id + loc) ? 'bright' : 'warm';
+    const h = scene?.clock ?? scene?.hour ?? 12; if (near(/^show\//) || near(/ show\//)) return 'bright'; if (near(/sleep|insomnia/) || h < 6 || h >= 23) return 'still';
+    if ((scene?.tone ?? 0) < 0 || near(/funeral|cemetery|bedside|final_/)) return 'low';
+    return (scene?.tone ?? 0) > 0 || near(/festival|party|beach|playground|amusement|picnic|birthday/) ? 'bright' : 'warm';
   }
-  function pickSong(at) {
-    const mood = moodNow(), loud = /concert|festival|party|dance|wedding|nightclub|^bar/.test((scene?.sceneId || '') + ' ' + (scene?.location || ''));
-    if (song && !song.over && song.mood === mood && song.loud === loud) return;
-    const n = songs++, r = makeRng(seed, 1700000 + ((scene?.day || 0) * 31 + (scene?.slot | 0) * 7 + n * 101) % 49000), p = a => a[(r() * a.length) | 0], list = [...SONGS[mood]], take = () => list.splice((r() * list.length) | 0, 1)[0] || SONGS[mood][0], still = mood === 'still';
-    // a tune is a short motif that is repeated, answered and bent, not a row of dice
-    const tune = () => { const m = Array.from({ length: 8 }, () => r() < 0.5 ? null : (r() * 5) | 0); if (m.every(x => x == null)) m[0] = 2; const bend = m.map(x => x == null ? null : Math.min(7, Math.max(0, x + (r() < 0.4 ? 1 : r() < 0.3 ? -1 : 0)))), end = bend.map((x, i) => i > 4 ? null : i === 4 ? 0 : x); return [m, bend, m, end]; };
-    const parts = Object.fromEntries(['A', 'B', 'C'].map(k => [k, { chords: take(), tune: tune() }]));
-    song = { mood, loud, r, parts, lift: p([2, 2, 3, 5]), feel: p(still ? ['four'] : ['four', 'four', 'four', 'half', 'three']), bars: p(FORMS).flatMap(x => Array.from({ length: +x.slice(1) }, (_, i) => ({ k: x[0], i, last: i === x.slice(1) - 1 }))),
-      key: 46 + ((r() * 9) | 0) - (mood === 'low' || still ? 3 : 0), beat: 60 / (still ? 52 + r() * 8 : mood === 'low' ? 60 + r() * 8 : loud ? 84 + r() * 10 : mood === 'bright' ? 78 + r() * 10 : 68 + r() * 12),
-      drums: still ? 0 : mood === 'low' ? 0.35 : loud ? 1 : 0.75, leads: still ? { A: p(['vibes', 'pad']), B: p(['pad', 'flute']), C: 'vibes' } : { A: p(['piano', 'pluck', 'vibes', 'flute']), B: p(['piano', 'vibes', 'flute']), C: p(['pluck', 'flute', 'pad']) }, comp: p(['long', 'long', 'stabs', 'roll']), kit: p([0, 1, 2]), bass: p([0, 1, 2]), swing: 0.52 + r() * 0.12,
-      at: Math.max(at, song ? (song.next || 0) + (song.over ? 1.5 : 0) : 0), bar: 0 };
+  /** What makes the band stop and start something else. */
+  const occasion = () => { const m = moodNow(), show = near(/show\/(studio|portrait|advert)/) && (near(/advert/) ? 'jingle' : 'studio'), hands = /guitar|piano/.exec(scene?.pose || '')?.[0]; return show || hands || `${m}${m === 'bright' || m === 'warm' ? near(/concert|festival|party|dance|nightclub/) ? '!' : '' : ''}`; };
+  function book() {
+    const sig = occasion(); if (coming?.sig === sig || !coming && song && !song.over && song.sig === sig) return; const n = songs++, big = Math.abs(scene?.tone ?? 0) >= 2;
+    const s = compose({ seed, n, key: (scene?.day || 0) * 31 + (scene?.slot | 0) * 7, mood: moodNow(), age: scene?.age, name: scene?.name, guest: scene?.guest, special: big, location: scene?.location, sceneId: scene?.sceneId, pose: scene?.pose, hour: scene?.clock ?? scene?.hour, weather: scene?.weather, climate: scene?.climate, holiday: scene?.holiday, recent, jingle: sig === 'jingle' });
+    s.sig = sig; s.list = []; for (let b; (b = s.bar());) s.list.push(b); s.i = 0; coming = s; const first = s.list.slice(0, 10).flatMap(b => b.notes), all = s.list.flatMap(b => b.notes);
+    const warm = () => { if (coming !== s && song !== s) return; if (!s.ready) s.ready = band.warm(first); const done = s.ready && band.warm(all); if (!done) setTimeout(warm, s.ready ? 60 : 12); }; warm();
   }
-  function keys(t, notes, d, v, roll = 0.018) {              // a soft electric piano: sine, a bell on top, a slow fall
-    for (const [i, n] of notes.entries()) { const s = t + i * roll, f = hz(n) * (1 + (song.r() - 0.5) * 0.003); blip(music, s, { f, a: 0.02, d, v }); blip(music, s, { f: f * 2, a: 0.01, d: d * 0.35, v: v * 0.22 }); blip(music, s, { f: f * 1.003, type: 'triangle', a: 0.05, d: d * 0.8, v: v * 0.25 }); }
+  function bar(t) {
+    book(); if (coming?.ready && (!song || song.over || song.sig !== coming.sig)) { const at = Math.max(t + 0.1, song?.at || 0) + (song?.over ? 1.2 : 0); song = coming; coming = null; song.at = at; band.seat(song, at); recent = [...recent.slice(-5), song.style]; colour(); onSong(song); }
+    if (!song || song.over) return false; const s = song, b = s.list[s.i++]; for (const x of b.notes) band.play(x, s.at, s.beat);
+    if (s.grit) for (let i = 0; i < 8; i++) puff(music, s.at + (i + Math.abs(Math.sin(s.i * 9.1 + i * 3.7))) * s.beat * b.beats / 9, { f: 2500, d: 0.004, v: 0.012 + 0.03 * Math.abs(Math.sin(s.i * 5.3 + i)) });      // dust on the record
+    s.at += b.beats * s.beat; if (s.i >= s.list.length) s.over = true; return true;
   }
-  function sing(t, n, d, v) {                  // the instrument that has the tune
-    const f = hz(n), k = song.lead;
-    if (k === 'pluck') { blip(music, t, { f, type: 'triangle', a: 0.004, d: d * 0.55, v: v * 1.2 }); blip(music, t, { f: f * 3, a: 0.002, d: 0.07, v: v * 0.25 }); }
-    else if (k === 'vibes') { blip(music, t, { f, a: 0.004, d: d * 1.7, v }); blip(music, t, { f: f * 4, a: 0.002, d: d * 0.4, v: v * 0.16 }); }
-    else if (k === 'flute') { blip(music, t, { f, a: 0.07, d: d * 0.9, v: v * 0.95 }); blip(music, t, { f: f * 1.005, type: 'triangle', a: 0.09, d: d * 0.8, v: v * 0.35 }); puff(music, t, { f: f * 2, q: 4, type: 'bandpass', a: 0.04, d: d * 0.4, v: v * 0.25 }); }
-    else if (k === 'pad') { blip(music, t, { f, a: 0.35, d: d * 2.2, v: v * 0.8 }); blip(music, t, { f: f * 1.006, a: 0.4, d: d * 2.2, v: v * 0.6 }); }
-    else { blip(music, t, { f, a: 0.01, d: d * 1.1, v }); blip(music, t, { f: f * 2, a: 0.006, d: d * 0.4, v: v * 0.2 }); }
-  }
-  function bar() {
-    const s = song, b = s.beat, t = s.at, r = s.r, sec = s.bars[s.bar], quiet = sec.k === 'i' || sec.k === 'o', brk = sec.k === 'b', up1 = sec.k === 'U', part = s.parts[quiet || up1 ? 'A' : brk ? 'B' : sec.k], [root, chord] = part.chords[sec.i % 4];
-    s.lead = s.leads[brk ? 'B' : 'ABC'.includes(sec.k) ? sec.k : 'A'];
-    const lazy = 0.025, key = s.key + (up1 ? s.lift : 0), base = key + root, up = base > 56 ? 0 : 12, swing = b * s.swing, still = s.mood === 'still', v = s.drums * (quiet ? 0.45 : brk ? 0 : 1), notes = chord.map(n => base + up + n);
-    if (s.comp === 'roll' && !brk && !still) for (let i = 0; i < 8; i++) { if (i % 4 && r() < 0.2) continue; keys(t + (i >> 1) * b + (i & 1 ? swing : 0), [notes[[0, 2, 1, 3, 2, 4, 1, 3][i] % notes.length]], b * 1.4, 0.075); }
-    else if (s.comp === 'stabs' && !quiet && !brk && !still) for (const k of r() < 0.5 ? [0, 1 + s.swing, 3] : [0, 2 + s.swing]) keys(t + k * b, k ? notes.slice(1) : notes, b * 1.1, 0.066);
-    else { keys(t, notes, b * (still ? 4.4 : 3), quiet ? 0.066 : 0.075, brk ? 0.09 : 0.018); if (!still && !brk && r() < 0.7) keys(t + b * 2 + swing, notes.slice(1, 4), b * 1.3, 0.05); }
-    if (!(sec.k === 'i' && sec.i < 2)) {
-      const low = base - 12, fifth = low + 7, line = still || brk ? [[0, low, 2.4]] : [[[0, low, 1.7], [2.5, r() < 0.5 ? fifth : low, 1]], [[0, low, 0.9], [1 + s.swing, low, 0.6], [2, fifth, 0.9], [3 + s.swing, low + 12, 0.5]], [[0, low, 0.9], [1, low + chord[1], 0.8], [2, fifth, 0.8], [3, low + (r() < 0.5 ? 9 : 10), 0.7]]][s.bass];
-      for (const [k, n, d] of line) blip(music, t + k * b, { f: hz(n), a: 0.02, d: b * d, v: 0.19 });
-    }
-    if (!quiet || sec.k === 'o') { const m = part.tune[sec.i % 4], rest = still ? 0.55 : brk ? 0.5 : 0.12; for (let i = 0; i < 8; i++) if (m[i] != null && r() > rest && !(sec.k === 'o' && i > 3)) { const n = PENTA[m[i]] + key + 24; sing(t + (i >> 1) * b + (i & 1 ? swing : 0) + r() * 0.02, n, b * 1.1, 0.048); if (sec.k === 'C' || sec.k === 'B' && sec.i > 3 && !still) sing(t + (i >> 1) * b + (i & 1 ? swing : 0) + 0.03, n - 5, b, 0.02); } }
-    if (v) {
-      const K = [r() < 0.4 ? [0, 1 + s.swing, 2 + s.swing] : [0, 2 + s.swing], [0, 1.5, 2.5], [0, 2, 2 + s.swing]][s.kit], fill = sec.last && !quiet, back = s.feel === 'half' ? [2] : s.feel === 'three' ? [1, 2.5] : [1, 3];
-      for (const k of K) blip(music, t + k * b, { f: 120, to: 42, a: 0.003, d: 0.2, v: 0.5 * v });
-      for (const k of fill ? [...back, 3.33, 3.66] : back) puff(music, t + k * b + lazy, { f: s.kit === 1 ? 2300 : 1700, q: s.kit === 1 ? 2.4 : 0.7, type: 'bandpass', d: s.kit === 1 ? 0.06 : 0.15, v: (k % 1 ? 0.2 : 0.32) * v });
-      for (let i = 0; i < 8; i++) if (i % 2 === 0 || r() < 0.75) puff(music, t + (i >> 1) * b + (i & 1 ? swing : 0) + lazy * 0.5, { f: 6500, d: s.kit === 2 && i === 7 ? 0.16 : 0.035, v: (i % 2 ? 0.05 : 0.085) * v });
-    }
-    for (let i = 0; i < 9; i++) puff(music, t + r() * b * 4, { f: 2500, d: 0.004, v: 0.02 + r() * 0.05 });      // dust on the record
-    s.bar++; s.next = s.at += b * 4; if (s.bar >= s.bars.length) s.over = true;
+  /** Where the music comes from: a small radio in the car and the shop, far away under water, an old record, or the best seats. */
+  function colour() {
+    if (!ctx) return; const t = ctx.currentTime, radio = near(/ (car|supermarket|store|lift|gas_station|salon|barber|laundromat|waiting|mechanic)$/), under = near(/swim/) && scene?.pose === 'swim', [lo, hi, v] = under ? [30, 750, 1.1] : radio ? [330, 3300, 0.95] : song?.grit ? [45, 5200, 1] : [35, 12000, 1];
+    thin.frequency.setTargetAtTime(lo, t, 0.25); tape.frequency.setTargetAtTime(hi, t, 0.25); stage.gain.setTargetAtTime(v, t, 0.25);
+    const calm = !near(/concert|festival|party|dance|nightclub|show\//) && (moodNow() === 'still' || scene?.quiet); band?.bus.drums.gain.setTargetAtTime(calm ? 0.36 : 0.62, t, 0.8);
   }
 
   // ── The place ────────────────────────────────────────────────────────────
@@ -147,7 +115,7 @@ export function makeAudio({ store }) {
     const r = makeRng(s >>> 0, 1800001), grown = Math.min(1, Math.max(0, (age - 9) / 8)), kid = 330 - Math.min(9, age) * 7, f0 = (kid + ((male ? 112 : 200) - kid) * grown) * (0.88 + r() * 0.26) * (age > 65 ? (male ? 1.1 : 0.92) : 1);
     return { f0, tract: (1.3 - Math.min(9, age) * 0.012) * (1 - grown) + (male ? 0.86 : 1.01) * grown + (r() - 0.5) * 0.07, speed: (age > 70 ? 0.86 : 1) * (0.95 + r() * 0.15), breath: age > 65 ? 0.3 : 0.08 + r() * 0.12, mood };
   }
-  function play(buffer, v = 1) { if (!buffer || !on || paused) return 0; hush(); const s = playing = ctx.createBufferSource(), g = gain(v, voice); s.buffer = buffer; s.connect(g); s.onended = () => { g.disconnect(); if (playing === s) playing = null; }; s.start(); return buffer.duration; }
+  function play(buffer, v = 1) { if (!buffer || !on || paused) return 0; hush(); const s = playing = ctx.createBufferSource(), g = gain(v, voice); s.buffer = buffer; s.connect(g); s.onended = () => { g.disconnect(); if (playing === s) playing = null; }; s.start(); const t = ctx.currentTime; talk.gain.cancelScheduledValues(t); talk.gain.setTargetAtTime(0.62, t, 0.08); talk.gain.setTargetAtTime(1, t + buffer.duration, 0.35); return buffer.duration; }
   /** A person on screen takes a turn to speak. Each of them has three lines per scene, made ahead of time. */
   function line(who, main) {
     const mood = Math.max(-1, Math.min(1, scene?.tone ?? 0)), key = `${scene?.day}:${scene?.slot}:${who.seed}:${main}`; let l = lines.get(key);
@@ -157,15 +125,15 @@ export function makeAudio({ store }) {
   }
   function tick() {
     if (!on || paused || ctx.state !== 'running') return; const t = ctx.currentTime;
-    pickSong(t + 0.15); if (song.at < t) song.at = t + 0.1; while (song.at < t + AHEAD) { if (song.over) pickSong(t + 0.15); bar(); } for (const l of layers) { if (l.next < t) l.next = t + 0.1; l.tick?.(t); }
+    if (song && !song.over && song.at < t) song.at = t + 0.1; for (let k = 0; k < 6 && (!song || song.over || song.at < t + AHEAD); k++) if (!bar(t)) break; for (const l of layers) { if (l.next < t) l.next = t + 0.1; l.tick?.(t); }
   }
   return {
-    get on() { return on; }, level, get context() { return ctx; },
+    get on() { return on; }, get song() { return song; }, level, get context() { return ctx; },
     async toggle(want = !on, quietly) { on = want; if (!quietly) store.set('sound', on ? '1' : ''); if (on && !ctx) { boot(); place(); } if (!ctx) return on; if (on && !paused) await ctx.resume(); master.gain.setTargetAtTime(on ? 0.9 : 0, ctx.currentTime, 0.12); if (!on) { hush(); setTimeout(() => { if (!on) ctx.suspend(); }, 700); } return on; },
     volume(k, v) { level[k] = v; store.set('vol.' + k, v); volumes(); },
     pause(p) { if (p === paused) return; paused = p; if (ctx && on) { if (p) ctx.suspend(); else ctx.resume(); } },
     /** What is on air now: director.info() plus tone; `s` is the seed of the life. */
-    scene(info, s) { scene = info; seed = s >>> 0; hush(); for (const q of queue.splice(0)) q.ok(null); lines.clear(); if (ctx && on) place(); else layers = []; },
+    scene(info, s) { scene = info; seed = s >>> 0; hush(); for (const q of queue.splice(0)) q.ok(null); lines.clear(); if (ctx && on) { place(); colour(); const big = Math.abs(info.tone) >= 2 && info.event && `${info.day}:${info.event}`; if (big && big !== stung) { stung = big; band.sting(ctx.currentTime + 0.15, info.tone, song?.key); } } else layers = []; },
     prepare(who, main) { if (on && !paused) line(who, main); },
     /** → seconds of speech, 0 when it is not ready yet, undefined when there is no sound. */
     turn(who, main) { if (!on || paused || broken) return undefined; const l = line(who, main); return l.bufs.length ? play(l.bufs[l.n++ % l.bufs.length], main ? 1 : 0.8) : 0; },

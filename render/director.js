@@ -1,7 +1,9 @@
 // director.js — stages one schedule entry at a time: set, light, cast, cameras. Knows nothing about UI.
+import { THINGS } from './things.js';
 import * as THREE from 'three';
 import { bake, bakeSteps, disposeTree, box, ball, cyl, group, at, live, beam, PAL } from './kit.js';
 import { childSeat } from './props.js';
+import { duvet, COVERS } from './bedding.js';
 import { makeRng, getDay, peopleOn, HOBBIES } from '../life.js';
 import { generateLocationProps } from '../locations.js';
 import * as World from '../world.js';
@@ -141,10 +143,10 @@ function poseOn(mark, pose) {
   if (n === 'sit') return { sit_read: 'think', sit_eat: 'idle', sit_work: 'phone', sit_drive: 'idle', sit_drink: 'drink', sit_write: 'write', sit_guitar: 'guitar' }[pose] || 'idle';
   return pose;
 }
-function companionPose(mark, mainPose, i, rng, tone) {
+function companionPose(mark, mainPose, i, rng, tone, asleep) {
   const k = kind(mark);
   if (mark.y < -0.5) return rng() < 0.3 ? 'wave' : 'swim';
-  if (k === 'lie') return 'lie';
+  if (k === 'lie') return mainPose === 'sleep' || asleep ? 'sleep' : 'lie';
   if (k === 'sit') return ['sit_eat', 'sit_work', 'sit_read', 'sit_drink', 'sit_play', 'sit_write'].includes(mainPose) ? mainPose : 'sit';
   if (['cheer', 'dance', 'exercise', 'cook', 'clean', 'paint', 'hammer', 'yoga', 'skate', 'ski', 'cycle', 'garden', 'sing', 'juggle', 'fish', 'photograph', 'drink'].includes(mainPose) && rng() < 0.75) return mainPose;
   if (tone < 0) return rng() < 0.3 ? 'cry' : 'idle';
@@ -226,7 +228,7 @@ export class Director {
   _commit(st) {
     const old = this.stageNow; this.half = null; this.work = null; this.stageNow = st; if (old) this._strike(old);
     this.scene.add(st.root);
-    this.sky.set(st.sky); this.post.uniforms.uNight.value = 1 - st.light.day;
+    this.sky.set(st.sky); this.post.uniforms.uNight.value = 1 - st.light.day; this.post.stock(/^show\//.test(st.loc || '') ? 30 : st.age ?? 30, st.grey || 0);
     this.lamps.forEach((l, i) => {
       const s = st.set.lights?.[i]; if (!s) { l.intensity = 0; return; }
       l.color.set(s.color ?? 0xffc98a); l.distance = s.distance ?? 7; l.position.set(s.x, s.y, s.z);
@@ -261,9 +263,11 @@ export class Director {
     let ride = null; set.group.traverse(o => { if (o.userData.ride) ride = o; });
     const sky = { hour, weather, indoor: !!set.indoor, wx, phase: ctx.phase, season, show: /northern_lights|aurora/.test(entry.sceneId) ? 'aurora' : /meteor/.test(entry.sceneId) ? 'meteors' : /eclipse/.test(entry.sceneId) ? 'eclipse' : null }, light = lightAt(hour, weather);
     const rng = makeRng(seed, 700000 + day * 3 + (entry.slot ?? slot) * 7), extraRng = makeRng(seed, 900000 + day * 5 + (entry.slot ?? slot));
-    const st = this.half = { root, sky, rng, set, ride, actors: [], cams: [], ctx, entry, day, slot, loc, light, t: 0 };
+    const st = this.half = { root, sky, rng, set, ride, actors: [], cams: [], ctx, entry, day, slot, loc, light, t: 0, age: ctx.state?.age ?? 30, grey: 0 };
+    // After a death the colour goes out of the days, and comes back.
+    for (let d = Math.max(0, day - 12); d <= day; d++) for (const e of life.eventLog?.get(d) || []) st.grey = Math.max(st.grey, /^(child_death|partner_death)$/.test(e.id) ? 0.8 - (day - d) * 0.06 : /^(family_member_death|pregnancy_loss|funeral|last_goodbye|friend_death)$/.test(e.id) ? 0.6 - (day - d) * 0.12 : 0);
     yield; yield* this._cast(st, life, day, entry, rng, extraRng, tone);
-    yield; this._tables(st); this._motion(st, rng); this._angle(st);
+    yield; this._thing(st, st.entry?.sceneId, rng); this._covers(st, ctx, life.masterSeed); this._tables(st); this._motion(st, rng); this._angle(st);
     for (const a of st.actors) { a.c.update(0.4, 0.016); a.c.group.updateMatrixWorld(true); }
     set.animate?.(0.1, 0.016);
     yield* this._cameras(st, rng);
@@ -316,6 +320,8 @@ export class Director {
     // Behind the scenes the star is not in shot: the first extra takes the lead.
     // At home there is seldom a bed at hand: who dies there lies on the sofa or the floor, eyes closed.
     const fallen = /^final_(collapse|death_home)$/.test(entry.sceneId || '') && kind(main) !== 'lie'; if (fallen) main = this._rest(main, others, entry.sceneId === 'final_death_home');
+    // Nobody digs or builds a castle from the sofa.
+    if (THINGS[entry.sceneId] && !entry.absent && kind(main) === 'sit' && /^(crawl|garden|hammer|carry|wave)$/.test(wanted)) { const m = this._rest(main, others, false); main = { x: m.x, z: m.z, ry: 0.1 }; }
     const me = entry.absent ? build(() => actor(CH.specForExtra((tokens.shift() || 'extra:director_man').replace('extra:', ''), extraRng, wear)), 'lead')
       : build(() => actor(CH.specForProtagonist({ ...wear, traits: life.traits, day })), 'protagonist');
     // Nobody climbs or hammers thin air: what the scene needs stands in front of the star.
@@ -391,7 +397,7 @@ export class Director {
       if (inArms(m)) {
         const free = a => a && !a.holding, h = [starAge >= 12 && !entry.absent ? a0 : null, ...st.actors.filter(a => a.adult)].find(free) || a0;
         if (!free(h)) continue; const c = build(() => actor(CH.specForPerson(p, day, wear)), p.id);
-        add(c, hold(h, c), 'sleep', { extra: false, held: true, id: p.id, name: p.name?.first || p.name, role: p.role });
+        c.wrap?.(); add(c, hold(h, c), 'sleep', { extra: false, held: true, id: p.id, name: p.name?.first || p.name, role: p.role });
         continue;
       }
       if (i >= others.length) continue;
@@ -401,7 +407,7 @@ export class Director {
       const mark = others[i], c = build(() => p ? actor(CH.specForPerson(p, m.onDay ?? day, wear))
         : actor(m.spec || CH.specForExtra(m.extra, extraRng, wear)), p?.id || m.extra);
       if (inCar) buckle(mark, p ? age : m.extra === 'child' ? 8 : 30);
-      const pose = st.loc === 'show/portrait' ? (kind(mark) === 'sit' ? 'sit' : age < 1 ? 'crawl' : 'idle') : inCar ? (mark === wheel ? 'sit_drive' : 'sit') : age < 1 ? 'crawl' : companionPose(mark, wanted, i, rng, tone);
+      const pose = st.loc === 'show/portrait' ? (kind(mark) === 'sit' ? 'sit' : age < 1 ? 'crawl' : 'idle') : inCar ? (mark === wheel ? 'sit_drive' : 'sit') : age < 1 ? 'crawl' : companionPose(mark, wanted, i, rng, tone, (ctx.hour < 7 || ctx.hour >= 23) && !/hug|talk/.test(wanted) && age >= 1);
       const a = add(c, mark, pose, { extra: !p, adult: age >= 18 && m.extra !== 'child' && m.extra !== 'teen', id: p?.id, name: p ? (p.name?.first || p.name) : null, role: p?.role || m.extra });
       if (tone < 0) c.setExpression('sad'); else if (tone > 0 || ['cheer', 'dance'].includes(wanted)) c.setExpression('happy');
       if (i === 0) st.partner = a;
@@ -420,7 +426,7 @@ export class Director {
     const small = day / YEAR < 1.2, nurse = small && !inCar && !entry.absent && kind(main) !== 'lie' && !['crawl', 'walk', 'run', 'cheer'].includes(wanted) && st.actors.find(a => a.adult && kind(a.mark) !== 'lie');
     if (nurse) {
       if (st.loc !== 'show/portrait') Object.assign(nurse, { mark: main, x: main.x, z: main.z, y: main.y || 0, ry: main.ry || 0 }); nurse.c.group.position.set(nurse.x, nurse.y, nurse.z); nurse.c.group.rotation.y = nurse.ry;
-      const q = hold(nurse, me); Object.assign(a0, { mark: q, x: q.x, y: q.y, z: q.z, ry: q.ry, pose: 'sleep', held: true }); me.group.position.set(q.x, q.y, q.z); me.group.rotation.y = q.ry; me.setPose('sleep');
+      const q = hold(nurse, me); Object.assign(a0, { mark: q, x: q.x, y: q.y, z: q.z, ry: q.ry, pose: 'sleep', held: true }); me.group.position.set(q.x, q.y, q.z); me.group.rotation.y = q.ry; me.wrap?.(); me.setPose('sleep');
     }
     st.main = a0; if (small) st.partner = null;
     if (entry.absent && !entry.cast?.length) { me.group.visible = false; st.partner = null; }     // nobody is left; the light stays on
@@ -438,7 +444,36 @@ export class Director {
     this.ray.set(V(p.x, 1.5, p.z), V(0, -1, 0)); this.ray.far = 3;
     const h = this.ray.intersectObject((this.half || this.stageNow).set.group, true)[0]; return h ? h.point.y : -9;
   }
+  /** One duvet for everybody in a bed. By day somebody who only lies down stays on top of it. */
+  _covers(st, ctx, seed) {
+    const age = ctx.state?.age ?? 30, late = ctx.night || ctx.hour < 8 || ctx.hour >= 21, script = st.entry?.sceneId || '', beds = [];
+    st.set.group.updateMatrixWorld(true); st.set.group.traverse(o => { if (o.userData.bed) beds.push(o); });
+    for (const [n, o] of beds.entries()) {
+      const b = o.userData.bed, inv = o.matrixWorld.clone().invert(), here = [];
+      for (const a of st.actors) { if (a.pet || a.held || kind(a.mark) !== 'lie' || !a.c.cover || (a.c.spec?.age ?? 30) < 0.5) continue; const p = V(a.x, 0, a.z).applyMatrix4(inv); if (Math.abs(p.x) < b.w / 2 && Math.abs(p.z) < b.l / 2) here.push({ a, x: p.x, z: p.z, H: a.c.height || 1.7, ...a.c.lying }); }
+      if (!here.some(h => h.a.pose === 'sleep') && !((late || b.ward || /sick|rest_in_bed|insomnia|depress|recover/.test(script)) && here.length)) continue;
+      const arms = here.some(h => h.a.holding), top = Math.min(...here.map(h => arms ? h.z - h.H * 0.12 : Math.max(h.z - h.H * 0.32, h.z - h.H / 2 + (h.chin || 0)))), kinds = age >= 68 ? ['quilt', 'checks', 'quilt', 'border'] : age < 13 ? ['dots', 'stripes', 'checks', 'dots'] : COVERS;
+      const m = duvet({ w: b.w, top, foot: b.l / 2 - 0.07, drop: b.drop ?? 0.26, bodies: here, look: { color: b.color, second: b.second, kind: b.ward ? 'border' : kinds[(seed + n + Math.floor(age / 7)) % kinds.length] }, seed: seed % 1e6 + n });
+      m.position.y = b.y; const g = new THREE.Group(); g.applyMatrix4(o.matrixWorld); g.add(m); st.set.group.add(g); for (const h of here) h.a.c.cover(true, !!h.a.holding); if (b.made) b.made.visible = false;
+    }
+  }
   /** Everybody seated learns how high the table in front of them is, so that hands and paper lie on it. */
+  /** What this is all about (things.js): the balloon, the sandcastle. Goes where nothing stands and where it hides nobody. */
+  _thing(st, id, rng) {
+    const row = THINGS[id], me = st.main; if (!row || !me) return; const [where, make] = row; let g; try { g = bake(group(make(rng))); } catch (e) { return console.warn('[director] thing:', id, e.message); }
+    const b = new THREE.Box3().setFromObject(g), w = b.max.x - b.min.x, d = b.max.z - b.min.z, h = b.max.y, cx = (b.max.x + b.min.x) / 2, cz = (b.max.z + b.min.z) / 2;
+    if (where === 'sky') { at(g, me.x + 1.7, 3.1, me.z - 0.6); st.root.add(g); return; }
+    const back = where === 'back', want = back ? { x: me.x - Math.sign(me.x || 1) * (w * 0.3 + 0.9), z: me.z - d / 2 - 1 } : where === 'front' ? { x: me.x + 0.12, z: me.z + d / 2 + 0.42 } : { x: me.x + (me.x > 0.3 ? -1 : 1) * (w / 2 + 0.55), z: me.z + 0.15 }, floor = [[0, 0], [0, 0.75], [0.8, 0.6], [-0.8, 0.6]].map(([x, z]) => this._ground({ x: me.x + x, z: me.z + z })).filter(y => y > -1).sort((p, q) => p - q), base = kind(me.mark) === 'sit' ? floor[0] ?? 0 : this._ground(me); let best = null;
+    const [x0, x1, z0, z1] = back ? [-5.5, 5.5, me.z - 6.5, me.z + 0.3] : [me.x - 3.2, me.x + 3.2, me.z - 1.3, me.z + 1.7], step = back ? 0.45 : 0.22;
+    for (let z = z0; z <= z1; z += step) for (let x = x0; x <= x1; x += step) {
+      const cost = Math.hypot(x - want.x, (z - want.z) * 1.3); if (best && cost >= best.cost) continue;
+      if (st.actors.some(a => Math.abs(a.x - x) < w / 2 + 0.24 && Math.abs(a.z - z) < d / 2 + 0.24 || a.z < z && h > 0.62 && Math.abs(a.x - x) < w / 2 + 0.28)) continue;       // in the way, or in front of somebody
+      if (back && st.actors.filter(a => a.z > z && Math.abs(a.x - x) < w * 0.32).length > 1) continue;
+      let ok = true, y = -9; for (let u = -1; u <= 1 && ok; u += w > 1.2 ? 0.5 : 1) for (let v = -1; v <= 1; v++) { const q = this._ground({ x: x + u * w / 2, z: z + v * d / 2 }); if (!(Math.abs(q - base) < (back ? 0.3 : 0.12))) { ok = false; break; } y = Math.max(y, Math.min(q, y > -9 ? y + 0.1 : q)); }
+      if (ok) best = { cost, x, y, z };
+    }
+    if (!best) return; at(g, best.x - cx, best.y - Math.max(0, b.min.y), best.z - cz); st.set.group.add(g); st.thing = g;
+  }
   _tables(st) {
     for (const a of st.actors) {
       if (a.pet || a.held || kind(a.mark) !== 'sit' || !a.c.setDesk) continue; const sn = Math.sin(a.ry), cs = Math.cos(a.ry), rows = [], tall = a.c.height || 1.7;

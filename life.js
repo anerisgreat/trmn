@@ -10,6 +10,7 @@
 //   Everything with a known date (school, weddings, deaths of others, ...) sits in an agenda.
 
 import { birthDoy, climateOf, dayWeather } from './world.js';   // a cycle: use these inside functions only
+import { ADVENTURES, taste } from './adventures.js';
 
 // ─── PRNG ─────────────────────────────────────────────────────────────────────
 
@@ -622,6 +623,8 @@ const INFO = {
   seen_that_extra:       ['Seen Him Before', 'surreal', '🧍', 0, 'The postman, the dentist, the man on the train: {name} has seen that face before'],
   rain_only_here:        ['Private Rain', 'surreal', '🌧️', 0, 'It rains on {name}, and only on {name}'],
   sky_tear:              ['Tear in the Sky', 'surreal', '🧵', 0, 'A corner of the sky flaps in the wind above {name}. By lunch it is stapled back'],
+  // everything in adventures.js
+  ...Object.fromEntries(ADVENTURES.map(a => [a.id, [a.name, a.category, a.icon, a.tone, a.headline]])),
   // the end
   last_goodbye:          ['Last Goodbye', 'death', '🤲', -1, 'The family gathers around {name}'],
   premature_death:       ['Death', 'death', '🌙', -2, '{name} takes a bow and leaves the set, aged {age}'],
@@ -800,6 +803,7 @@ Object.assign(EFFECTS, {
   big_birthday: { hap: 5, lon: -4 }, bad_boss: { hap: -6, str: 10 }, business_trip: { str: 3, lon: 2 }, reply_all: { str: 8, hap: -3 }, first_day_retired: { pur: -3, str: -4 }, first_vote: { pur: 4, kar: 1 }, stops_driving: { hap: -6, pur: -5, lon: 3 },
   wisdom_teeth: { hp: -3, hap: -3 }, locked_out: { str: 4 }, stuck_in_lift: { str: 3, lon: -2 },
 });
+for (const a of ADVENTURES) EFFECTS[a.id] = a.fx;
 // Pre-compile to flat [key, delta, ...] arrays: this runs for every event.
 const FX = Object.fromEntries(Object.entries(EFFECTS).map(([id, fx]) => [id, Object.entries(fx).flatMap(([k, v]) => [KEYS[k], v])]));
 
@@ -859,6 +863,22 @@ const AGES = {
   addiction_onset: [15, 200], addiction_recovery: [15, 200], depression_episode: [13, 200], concert: [13, 200], festival: [15, 200], college_dropout: [17, 45], study_abroad: [17, 45],
   exam_failure: [12, 45],
 };
+// After one of these nobody goes looking for adventures.
+const HURTS = new Set(Object.keys(INFO).filter(id => INFO[id][3] <= -2 || INFO[id][1] === 'death' || /^(divorce|breakup|funeral|move_care_home|surgery|hip_replacement)$/.test(id)));
+/** A row of adventures.js as a hazard: how likely it is for this person, now. */
+function adventure(a) {
+  const { is } = a, idx = ID[a.id], after = a.after && ID[a.after.id], season = is.has('summer') ? SUN : is.has('winter') ? ICE : is.has('mild') || is.has('warm') ? MILD : null, likes = [...'OCEANI'].filter(x => is.has(x));
+  const when = is.has('dry') ? w => w.kind !== 'rain' && w.kind !== 'snow' && !w.storm : is.has('clear') ? w => w.kind === 'clear' : is.has('warm') ? w => w.hi >= 18 && w.kind !== 'rain' && !w.storm : is.has('snow') ? w => w.snowDepth > 4 : is.has('windy') ? w => w.wind >= 0.4 && w.kind !== 'rain' : null;
+  const unless = Object.entries({ friends: s => !(s.friendCount > 0), couple: s => !s.inRelationship && !s.married, kids: s => !(s.numChildren > 0), grandkids: s => !(s.grandchildren > 0), retired: s => !s.retired, work: s => !working(s), school: s => !inSchool(s),
+    pet: s => !s.pet, rich: s => s.wealthLevel < 38, car: s => !s.count[ID.buy_car], snow: s => s.season !== 0 || s.climate.snow < 0.2 }).filter(([k]) => is.has(k)).map(([, f]) => f); if (a.hobby) unless.push(s => !a.hobby.some(h => has(s, h)));
+  return { id: a.id, once: is.has('once'), gap: a.gap * YEAR, ages: a.ages, when, span: when ? 12 : 0, calm: true, rate(s, t) {
+    if (after !== undefined) { const y = since(s, after) / YEAR; if (!s.count[after] || y < a.after.from || y > a.after.to) return 0; }
+    if (s.sick || s.dementia || s.day - s.hurt < 16) return 0; for (let i = 0; i < unless.length; i++) if (unless[i](s)) return 0;
+    let r = 0.82 * a.rate * s.active * (season ? inSeason(s, season) : 1); const own = s.tastes[a.id] ??= taste(s.seed, a.id); r *= after !== undefined ? Math.max(0.6, own) : own;
+    for (const k of likes) r *= k === 'I' ? lean(t.introversion, 1.1) : lean(t[BIG5[k]], 1.1); return r;
+  } };
+}
+
 const HAZARDS = [
   { id: 'premature_death', rate: deathRate, run: (sim, rng) => sim.beginDeath(rng) },
 
@@ -868,7 +888,7 @@ const HAZARDS = [
       if (s.sick) return 0;
       const y = s.y;
       const base = y < 1 ? 1.4 : y < 6 ? 2.4 : y < 12 ? 1.8 : y < 18 ? 1.2 : y < 65 ? 0.85 : 1.1;
-      return base * (s.warm ? 1 : s.season === 0 ? 1.65 : s.season === 2 ? 0.65 : 0.85) * (1.4 - s.health / 200);
+      return 0.75 * base * (s.warm ? 1 : s.season === 0 ? 1.65 : s.season === 2 ? 0.65 : 0.85) * (1.4 - s.health / 200);
     },
     run(sim, rng) { sim.s.sick = true; sim.add('health', -(5 + rng() * 6 + (sim.s.y > 65 ? 4 : 0))); } },
   { id: 'illness_recovery', rate: (s, t) => (s.sick ? 52 * (0.6 + t.resilience * 0.5) * (s.y > 70 ? 0.6 : 1) : 0),
@@ -1048,10 +1068,10 @@ const HAZARDS = [
       const y = s.y;
       if (y < 3 || s.friendCount >= 30) return 0;
       const base = y < 6 ? 0.9 : y < 18 ? 1.35 : y < 26 ? 1.75 : y < 40 ? 0.85 : y < 60 ? 0.5 : 0.45;
-      return base * (1.65 - 1.3 * t.introversion) * (1 - s.friendCount / 32) * (s.depressed ? 0.3 : 1) * (s.dementia ? 0.2 : 1) * (since(s, ID.move_city) < 500 ? 1.8 : 1);
+      return 0.76 * base * (1.65 - 1.3 * t.introversion) * (1 - s.friendCount / 32) * (s.depressed ? 0.3 : 1) * (s.dementia ? 0.2 : 1) * (since(s, ID.move_city) < 500 ? 1.8 : 1);
     },
     run: (sim, rng) => sim.gainFriend(rng) },
-  { id: 'lose_friend', rate: (s, t) => s.friendCount * (s.y < 30 ? 0.085 : 0.05) * (0.8 + t.introversion * 0.4), run: (sim, rng, e) => sim.loseFriend(rng, e) },
+  { id: 'lose_friend', rate: (s, t) => s.friendCount * (s.y < 30 ? 0.058 : 0.034) * (0.8 + t.introversion * 0.4), run: (sim, rng, e) => sim.loseFriend(rng, e) },
   { id: 'rekindled_friendship', gap: 700, rate: s => (s.y > 20 && s.lostFriends.length && !s.dementia ? 0.035 : 0), run: (sim, rng) => sim.rekindle(rng) },
 
   // ── Leisure and growth ───────────────────────────────────────────────────────
@@ -1185,7 +1205,8 @@ const HAZARDS = [
   { id: 'seen_that_extra', once: true, ages: [5, 100], rate: () => 0.0003 },
   { id: 'rain_only_here',  once: true, ages: [4, 100], rate: () => 0.0003 },
   { id: 'sky_tear',        once: true, ages: [5, 100], rate: () => 0.0003 },
-].map(h => ({ id: h.id, idx: ID[h.id], once: !!h.once, gap: h.gap || 0, rate: h.rate, run: h.run || null, when: h.when || null, span: h.span || 0, from: (h.ages ?? AGES[h.id])?.[0] ?? 0, to: (h.ages ?? AGES[h.id])?.[1] ?? 200 }));
+  ...ADVENTURES.map(adventure),
+].map(h => ({ id: h.id, idx: ID[h.id], once: !!h.once, gap: h.gap || 0, rate: h.rate, run: h.run || null, when: h.when || null, span: h.span || 0, calm: !!h.calm, from: (h.ages ?? AGES[h.id])?.[0] ?? 0, to: (h.ages ?? AGES[h.id])?.[1] ?? 200 }));
 const H_IDX = Int32Array.from(HAZARDS, h => h.idx), H_ONCE = Uint8Array.from(HAZARDS, h => +h.once), H_GAP = Float64Array.from(HAZARDS, h => h.gap), H_FROM = Float64Array.from(HAZARDS, h => h.from), H_TO = Float64Array.from(HAZARDS, h => h.to), RATES = HAZARDS.map(h => h.rate);
 const HAZARD_OF = Object.fromEntries(HAZARDS.map((h, i) => [h.id, i]));
 
@@ -1294,7 +1315,7 @@ class Life {
       climate: CLIMATE[this.climate.id], warm: this.climate.id === 'desert' || this.climate.id === 'tropical', season: 0,
       skill2: 0, skill2Day: 0, tired: 0, tired2: 0, chessWins: 0, studying: -1e9, goalAge: 0, goalBase: {}, exes: [], cookJob: false,
       kidSmall: null, kidTeen: null, kidGrand: null, oldParent: null, ex: null, leaver: null,
-      count: new Int32Array(N_IDS), last: new Float64Array(N_IDS).fill(-1e9),
+      seed: this.seed, tastes: {}, hurt: -1e9, count: new Int32Array(N_IDS), last: new Float64Array(N_IDS).fill(-1e9),
       hazard: { birth: 0, accident: 0, addiction: 0, cancer: 0, acute: 0, natural: 0 },
       eq: { fitness: 45, health: 80, stress: 10, lonely: 22, happy: 66, knowledge: 0, creativity: 10, karma: 50, wealth: parentWealth, skill: 0, cooking: 0, bond: 78, purpose: 50 },
       nextFriend: 0, nextPartner: 0, nextSpouse: 0, nextCoworker: 0, nextPet: 0, nextGrandchild: 0, nextGreat: 0, sib: null, feudSib: null,
@@ -1320,7 +1341,7 @@ class Life {
     const list = this.eventLog.get(this.d);
     if (list) list.push(entry); else this.eventLog.set(this.d, [entry]);
     s.count[ID[id]]++;
-    s.last[ID[id]] = this.d;
+    s.last[ID[id]] = this.d; if (HURTS.has(id)) s.hurt = this.d;
     const fx = FX[id];
     if (fx) for (let i = 0; i < fx.length; i += 2) s[fx[i]] = clamp(s[fx[i]] + fx[i + 1], 0, 100);
     this.dirty = true;
@@ -1494,7 +1515,7 @@ class Life {
     if (s.dementia || this.open.length > 2) return;
     for (const id of ['old_friend', 'road']) s.goalBase[id] = s.count[ID[id === 'road' ? 'road_trip' : 'rekindled_friendship']];
     const can = GOALS.filter(g => y >= g.ages[0] && y <= g.ages[1] && !this.goals.some(x => x.id === g.id) && !g.reached(s)).map(def => ({ def, w: def.want(s, t) })).filter(x => x.w > 0);
-    if (!can.length) return;
+    if (!can.length) { if (!this.goals.length) this.at(this.d + 300, () => this.setGoal(rng)); return; }      // everybody wants something, sooner or later
     const { def } = weighted(rng, can, x => x.w), goal = { id: def.id, name: def.name, icon: def.icon, setDay: this.d, doneDay: null, droppedDay: null };
     this.goals.push(goal);
     this.open.push({ goal, def });
@@ -2134,7 +2155,7 @@ class Life {
     for (let k = 0; k < h.span; k++) {
       if (!h.when(dayWeather(this.seed, this.d + k), s)) continue;
       const happen = () => {
-        if (this.terminal || h.once && s.count[h.idx]) return;
+        if (this.terminal || h.once && s.count[h.idx] || h.calm && (s.sick || this.d - s.hurt < 16)) return;
         const e = this.log(h.id);
         if (h.run) h.run(this, makeNpcRng(deriveNpcSeed(this.seed, SALT.late + this.d)), e);
       };

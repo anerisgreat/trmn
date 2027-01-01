@@ -761,6 +761,148 @@ const ABOUT = [
     It is quiet without them. You can hear it on the tape.
     You do not get over it. You get round it. Slowly.
     So many people came. They had to bring more chairs.`],
+  // The experiences of adventures.js.
+  [/tadpoles|snail_race|goldfish_won|class_hamster|animal_shelter/, 1, `
+    The snail had a favourite. It was itself.
+    How many legs now? | Two. | Yesterday it had none. | It is a big week.
+    I named one Gus. | Which one? | The one that does not move.
+    A small animal is a big responsibility. That one ate a pencil.
+    We could not get a release form signed. We got a paw.
+    I have watched the whole race. It took a sandwich and a half.`],
+  [/goose_attack|sheep_escape|horse_riding|wasp_picnic/, -1, `
+    That animal had a plan.
+    I have seen that goose before. | They all look the same. | Not to me.
+    Our sound man still walks with a stick.
+    Nobody was hurt. Except in the dignity.
+    You are supposed to make yourself look big. | Did you? | I made myself look far away.
+    The animal has asked for a second season.`],
+  [/den_building|secret_club|treasure_map|sandcastle_prize|kite_day|sledging|skateboard|haunted_night/, 0, `
+    Two chairs and a blanket. Best house they ever had.
+    What was the password? | I am not allowed to say. | Gus. | It was "password".
+    We put a camera in there. It took four snacks to get in.
+    Every child is an architect until about four o’clock.
+    Home when the lamps come on. That was the whole rulebook.
+    I would like to go down that hill once more. | Your knees would not.
+    Somebody should have worn a hat. Somebody always should have worn a hat.`],
+  [/magic_show|the_recital|choir_solo|first_goal|high_score|spelling/, 1, `
+    I clapped at the monitor. It did not help, but I clapped.
+    They looked for one face in the audience. They found it.
+    It was perfect. | There was a wrong note. | It was perfect, Gus.
+    Row three filmed the whole thing. On the wrong side of the phone.
+    I still do not know where the coin went.
+    The bow at the end was longer than the piece.`],
+  [/first_flight|first_train_alone|flying_lesson|solo_flight|night_ferry|night_train/, 1, `
+    Window seat. As it should be.
+    Nobody holds your hand. That is the whole point, and it is awful.
+    I waved at every plane that day. To be sure.
+    Four sandwiches for a journey of one hour. Somebody was loved.
+    The camera was in the hand luggage. They made us explain it.
+    You close your eyes in one place and open them in another. I still do not trust it.`],
+  [/balloon_ride|skydive|big_wall|zip_line|rollercoaster|ferris_wheel/, 1, `
+    We sent one camera up. It has not spoken since.
+    I looked away. | For how long? | Is it over?
+    Why would you do that? | For the view. | I have a postcard of the view.
+    From up there you cannot see one single worry. You can see my car.
+    The insurance people watched this one standing up.
+    You could hear the scream on channel four.
+    Down is the easy part. It is stopping that needs a plan.`],
+  [/sail_lesson|sail_island|own_boat|canoe_trip|whale_watching|scuba_dive|surf_lesson|strait_swim|ice_fishing/, 1, `
+    Left is port. | Is it? | In our boat we voted.
+    We lost a microphone there. Some fish is very well informed.
+    I get seasick from the footage.
+    Salt in the sandwiches, salt in the shoes, big smile.
+    The whale was wonderful. | You saw it? | I saw where it had been.
+    The sea does not care who you are. I find that restful.
+    There were nine kinds of blue. The camera has three.`],
+  [/bike_tour|tandem|pilgrimage|walking_club|counting_stars|desert_night|cabin_weekend|lighthouse_stay/, 1, `
+    The crew followed on foot. The crew would like a word.
+    One blister for every village. They named them.
+    I looked up too. For a whole minute. Then I had to sit down.
+    You go a very long way to sit on a stone and eat an egg. Best egg of your life.
+    Who steers a tandem? | Whoever is right. | So both. | So nobody.
+    There is no signal out there. We had to describe it to each other.`],
+  [/mushroom_hunt|berry_picking|grape_harvest|giant_pumpkin|first_honey|bee_course|sourdough|wine_tasting/, 1, `
+    One for the basket, one for the mouth. That is just mathematics.
+    That thing in the jar has a name. | The bread? | It is called Kevin and it is hungry.
+    I detect a note of plum. | That is a grape, Gus.
+    They sent us a jar. It is my jar now.
+    Purple fingers for a week. Worth it.
+    It was bigger than the wheelbarrow. We filmed the wheelbarrow giving up.
+    The bees have not signed anything. The bees do as they like.`],
+  [/found_fossil|rare_bird|plant_tree|tree_grown/, 1, `
+    A hundred and sixty million years under a rock, and then: hello.
+    I looked for one my whole childhood. I have a drawer full of ordinary stones.
+    Our camera scared it off. We apologised in writing.
+    That tree will be on air longer than we will.
+    Stand still long enough and something always happens.`],
+  [/open_mic|comedy_set|form_band|band_gig|band_reunion|busking|join_choir|choir_concert|poetry_reading|karaoke|silent_disco/, 1, `
+    I bought the shirt. There were only six shirts.
+    The drummer was early. | To the rehearsal? | To every beat.
+    One person laughed. It only takes one.
+    I know all the words. I am asked not to.
+    They were too loud. I would not have changed a thing.
+    Without the headphones it is forty people breathing. With them, it is Saturday.
+    Somebody threw a coin. Somebody else threw a button. A fair review.`],
+  [/amateur_play|opening_night|film_extra|film_premiere|local_radio|newspaper_photo|author_signing|photo_exhibition|portrait_sitting|life_drawing/, 1, `
+    An actor, on our show. I felt a little jealous.
+    They were in a film! | For how long? | An ear and a half.
+    Everybody forgot one line. The curtain forgot two.
+    Somebody else’s camera. I did not care for it.
+    It is a very good likeness. | Of whom? | We are still working on that.
+    Fame at last. | Gus, they are on every day. | They do not know that!`],
+  [/circus|opera_night|ballet_seat|museum_night|open_air_cinema/, 1, `
+    Two rows in front of me there was a hat. I saw a very good hat.
+    I cried at the end. I do not know what it was about.
+    The clown looked straight into camera six. Straight into it.
+    There were four intervals. I liked all four.
+    We are not allowed to film the show. So here is a face, watching a show. Better.`],
+  [/pub_quiz|quiz_final|escape_room|murder_mystery|tv_quiz|auction|craft_stall|flea_market/, 1, `
+    I knew that one! | You did not. | I knew it afterwards.
+    Nobody likes the person who wants to check the rules. | Hello, Dot.
+    They got out with four seconds left. Our cameraman is still in there.
+    He only wanted to scratch his ear. | Who? | The man with the piano.
+    Three coins for a lamp. It does not work. It was never about the lamp.`],
+  [/pen_pal|bottle_|wrong_number|old_letter|mistaken_identity/, 0, `
+    Real ink. You can see where they stopped to think.
+    A stranger is only somebody who has not written back yet. | Who said that? | A stranger.
+    I threw a bottle in once. It came back. Same afternoon.
+    Somebody walked to a letterbox for that. In the rain, I like to think.
+    Read it again. | It is private. | Read it again quietly.`],
+  [/ancestral_village|family_tree|family_quilt|cousin_visit|recipe|surprise_visit/, 1, `
+    Everybody in that village has the same nose. We ran out of close-ups.
+    There is always one cousin that nobody can explain.
+    A hundred years, and they still argue about the salt.
+    They stood at the gate and just laughed. For a whole minute.
+    My family tree is a bush. | A small one? | A hedge.`],
+  [/teach_drive|grandkid_game|tablet_lesson|reading_aloud|school_talk/, 1, `
+    The right foot of the passenger did most of the work.
+    You explain it once. Then you explain it to yourself.
+    What does this button do? | We do not know, Gus. Nobody does.
+    They let the little one win. | Did they? | No.
+    A whole room, listening. I have wanted that all my career.`],
+  [/old_car_rally|model_railway|railway_open_day|build_cabin|restore_clock|ship_in_bottle/, 1, `
+    There was one screw left over. There is always one screw left over.
+    It took eleven weekends. | Could one buy it? | Do not ever say that in there.
+    The 8.15 left on time. It is four centimetres long.
+    How does the ship get in there? | Slowly. | And the crew?
+    It ticks now. It is wrong, but it ticks.
+    Hands that know what they are doing. I could watch that all day. I did.`],
+  [/missed_flight|lost_luggage|wrong_train|airport_night|parking_ticket|basement_flood|smoke_alarm|suit_split|lost_in_forest|stage_fright/, -1, `
+    One day this will be a very good story. | When? | Not today.
+    The suitcase had a lovely week in Oslo.
+    I shouted at the screen. It was the other platform.
+    Our camera found the water first. It was our best camera.
+    I heard the rip. We all heard the rip.
+    Three in the morning, one small beep. Every fourteen seconds.
+    Nobody died. Two people sulked.
+    Laugh now or laugh later. I started right away.`],
+  [/town_council|give_away|soup_kitchen|repair_cafe|cleanup/, 1, `
+    Three hours about a bench. And do you know, it is a good bench.
+    Somebody has to. It is always the same somebody.
+    Box after box, out of the door. The room got bigger. So did they.
+    No medal for that. I made one from a bottle top.
+    They fixed forty toasters. I brought mine. It is now a radio.
+    You can tell a town by who stays to stack the chairs.`],
 ];
 const TOPICS = ABOUT.map(([re, min, text]) => ({ re, min, lines: pool(text) }));
 export const ALL = [...Object.entries(FRAME), ...Object.entries(MOOD), ...Object.entries(BIO), ...TOPICS.map(t => [String(t.re), t.lines])];

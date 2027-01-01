@@ -16,6 +16,8 @@ node scripts/season.mjs           # launched seasons must not have changed; --la
 node scripts/check-episodes.mjs    # every event falls on a day that is broadcast; days after big events follow at once
 node scripts/check-recap.mjs       # recaps: enough items, everybody's facts, whole sentences (--show SEED DAY prints them)
 node scripts/check-specials.mjs   # holidays on the right dates, birthdays, adverts, awards (--show prints a ceremony)
+node scripts/check-story.mjs      # what people say: on topic, no strangers, no repeats (--show prints lines; needs the built model)
+node scripts/check-music.mjs      # 920 songs: length, harmony, ranges, tuning, variety
 node scripts/check-world.mjs      # weather, food, belongings
 node scripts/shot.mjs '/index.html?dev#seed=1&day=9000&slot=20&pause=1' out.png 1440 900   # headless screenshot
 ```
@@ -42,21 +44,27 @@ After a season is launched its lives are fixed: changes to `life.js`, `world.js`
 
 | File | Purpose |
 |---|---|
-| `index.html`, `ui/` | Page shell; `main.js` wires all, `player.js` time, `timeline.js`, `panels.js`, `data.js`, `talk.js` (LLM) |
+| `index.html`, `ui/` | Page shell; `main.js` wires all, `player.js` time, `timeline.js`, `panels.js`, `data.js`, `talk.js` (the talk box) |
 | `ui/broadcast.js` | Television: the recap with its two hosts, the birthday, holiday and awards shows (`SHOWS`), the advert break, the "While you were away" card, the news strip, the picture to send |
 | `ui/biography.js` | What a whole-life recap says about everybody (birth, family, work, marriages, children, now), the goodbye screens of the shorter ones, and which moments are picked: ranked, never random |
 | `ui/quips.js` | Everything Dot and Gus say off the cuff, by mood and by topic; add lines there, one per row |
 | `ui/occasions.js` | Real holidays (also Jewish, Muslim, Lunar) by the viewer's calendar, birthdays, and the lines for them; days of mourning are `solemn`: no jokes, no adverts |
 | `ui/adverts.js` | The invented sponsors, one per row; their models are `PRODUCTS` in `render/sets/studio.js` (preview: `/dev/preview.html?page=/dev/adverts-preview.js`) |
 | `ui/awards.js` | The weekly awards: `week()` judges one channel (in the guide worker), `ceremony()` compares them |
-| `ui/captions.js`, `ui/story-worker.js` | Subtitles: TinyStories makes up what people say, the voices speak it. Off by default on phones (18 MB) |
+| `ui/captions.js` | Subtitles: what people say (spoken by the voices) and, in italics, what the star thinks when alone |
+| `ui/story.js`, `ui/story-worker.js` | The language model (TinyStories-Instruct-8M, 10 MB) in our own engine: WASM kernel, KV cache, tokenizer. No library, no CDN |
+| `ui/scenario.js` | The story around a scene that makes the model say something fitting; stand-in names; what is thrown away. Read `docs/STORY.md` first |
 | `ui/guide-worker.js` | What is on now on every channel in the viewer's list |
 | `render/sets/studio.js` | `show/studio`, the hosts' desk, `show/portrait`, the family photograph, and `show/advert`; never used by a schedule |
-| `ui/audio.js` | All sound, made in code: lo-fi music, room sounds by location, voices. Starts only on a click |
+| `ui/audio.js` | All sound, made in code: room sounds by location, voices, when which music plays and where it comes from (car radio, stage). Starts only on a click |
+| `ui/score.js`, `ui/band.js` | The composer (23 styles, everybody's own theme, song and band names) and the players (69 instruments, all synthesised) |
 | `ui/voice.js`, `ui/voice-worker.js` | The invented language: runs the tiny-trmn-tts model (`assets/voice/voice.bin`) in plain JS + WASM SIMD |
 | `friends.js`, `names.js`, `names-data.js` | Name → seed, sex, how it is written; `friends.js` is edited by hand |
 | `seasons.js` | The list of season starts; everybody's age at that moment. The start date is part of every seed |
 | `world.js`, `food.js`, `belongings.js` | Climate and weather; dishes; cars, homes, keepsakes and place names. Run in Node too |
+| `adventures.js` | 173 further experiences, one row each: age, rate, conditions, headline, scenes, effects. `after=` makes a story of several. Add experiences here |
+| `render/things.js` | What such an experience is about, as a thing (balloon, sandcastle, sheep); the director finds a free spot. Preview: `/dev/preview.html?page=/dev/things-preview.js` |
+| `render/bedding.js` | The duvet laid over whoever is in a bed (`userData.bed` of the set) |
 | `life.js` | Life simulation, PRNG, people, `EVENT_INFO`. Runs in Node too |
 | `chronicle.js` | `buildChronicle(life)`, `statsUpTo(life, day)`. Runs in Node too |
 | `schedule.js` | 96-slot day, scene catalog, `EVENT_STAGING`, weather, seasons. Runs in Node too |
@@ -65,10 +73,10 @@ After a season is launched its lives are fixed: changes to `life.js`, `world.js`
 | `render/sets/*.js` | The 131 sets, one function per location id |
 | `render/characters.js`, `render/faces.js` | Characters, archetypes, poses, pets, faces |
 | `render/director.js` | Stages one schedule entry: marks, casting (`REGULARS`, `STAFF`), cameras |
-| `render/post.js`, `render/sky.js` | Colour grade and grain; sun, stars, rain and snow |
+| `render/post.js`, `render/sky.js` | Colour grade and grain, a film stock for every age (`STOCK`), less colour after a death; sun, stars, rain and snow |
 | `dev/` | Preview pages for sets and characters |
 | `vendor/` | three.js r160 |
-| `flake.nix` | Build, size guard, Caddy server, TinyStories-1M ONNX sub-derivation |
+| `flake.nix` | Build, size guard, Caddy server, `storyModel` (the language model, packed by `scripts/pack-story.py`) |
 
 See `ASSETS.md` for how to make sets, props and characters.
 
@@ -92,6 +100,6 @@ See `ASSETS.md` for how to make sets, props and characters.
 - Kit shapes are positioned by their **bottom**; `ball()` by its centre.
 - Sitting characters have their origin at the chair, lying ones at the **middle of the body**.
 - `MeshFlatMaterial` does not exist; use `MeshLambertMaterial { flatShading: true }` (`mat()` does).
-- `onnxruntime-web` is a classic script injected by `ui/talk.js` on first use, not an ESM import. It and the tokenizer library come from a CDN. Pass only `input_ids` to `session.run()`.
+- The model only knows the names in its vocabulary: `scenario.js` gives everybody a stand-in name and changes it back. A real name in a prompt makes it talk to strangers.
 - "Unexpected end of input" on an import usually means a 404 (file not tracked or not rebuilt), not a syntax error.
 - The speech model expects energy as RMS (0–0.15). Repack it with `scripts/pack-voice.py`; the WASM kernel's source is `scripts/voice-kernel.c`.

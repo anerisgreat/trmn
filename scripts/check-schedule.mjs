@@ -8,8 +8,10 @@
 // 5. after every heavy event of the real lives, the days that follow: no work, no outings; the last day fits its cause
 // 6. two who live together share their evenings, until it gets tense
 // The weather is checked by the hour, hobbies by index, cars for a grown-up.
-// Sharded over four worker threads; the result does not depend on their number.
+// Sharded over worker threads; the result does not depend on their number.
 
+import { availableParallelism } from 'node:os';
+import { ADVENTURES } from '../adventures.js';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { simulateLife, getDay, makeRng, EVENT_INFO } from '../life.js';
@@ -17,7 +19,7 @@ import { generateDaySchedule, weatherFor, seasonOf, calendarFor, slotToTime, SCE
 import { HOBBIES } from '../life.js';
 import { weatherAt, skyAt, dayWeather, climateOf, CLIMATE_IDS } from '../world.js';
 
-const WORKERS = 4;
+const WORKERS = Math.min(7, Math.max(4, availableParallelism() - 1));
 const LIMITS = { idle: 0.05, teleports: 0.03, top20: 0.9 };
 // Different waking scenes on an average day, and in an average week.
 const VARIETY = { day: 8, week: 25 };
@@ -250,12 +252,15 @@ const LATE = { mandatory_retirement: [64, 66], retirement_party: [58, 68], grand
   hip_replacement: [58, 92], hearing_aid: [58, 92], memoir: [60, 92], grandchild_visit: [48, 95], child_wedding: [44, 80], old_letter_found: [38, 96], reading_glasses: [43, 56], child_first_day_school: [24, 55],
   garden_prize: [26, 94], parent_moves_in: [38, 68], great_grandchild_born: [66, 98], golden_wedding: [70, 95], silver_wedding: [45, 75], stops_driving: [73, 96], first_day_retired: [58, 70], child_first_steps: [20, 50], child_learns_bike: [24, 60], parent_care: [38, 78] };
 
+for (const a of ADVENTURES) CHILDHOOD[a.id] = a.ages;
+
 function shapeFor(id, s) {
   if (/^(marry|honeymoon|silver_wedding|golden_wedding|wedding_anniversary|first_child|subsequent_child|pregnancy_loss|reconciliation|child_wedding)$/.test(id)) s.married = s.inRelationship = true;
   if (/^(meet_partner|proposal_rejected|engagement|first_kiss|workplace_romance|move_in_together)$/.test(id)) s.inRelationship = true;
   if (/child_graduates|child_leaves|first_child|subsequent_child|grandchild|^child_/.test(id)) s.numChildren = Math.max(1, s.numChildren);
   if (/^grandchild/.test(id)) s.grandchildren = 1;
   if (/^(adopt_pet|lost_pet|pet_found)$/.test(id)) s.pet = s.pet || 1;
+  const is = ADVENTURES.find(a => a.id === id)?.is; if (is?.has('kids')) s.numChildren = Math.max(1, s.numChildren); if (is?.has('grandkids')) s.grandchildren = 1; if (is?.has('couple')) s.inRelationship = true;
   if (id === 'move_care_home') s.housing = 5;
   if (id === 'premature_death') s.alive = false;
   return s;

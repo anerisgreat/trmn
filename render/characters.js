@@ -4,6 +4,7 @@
 // Layout: body metres, y up, facing +z. Each joint owns one merged vertex-coloured mesh; all share one material.
 import { THREE, PAL, tint, box, cyl, cone, ball, group, at, beam, prism } from './kit.js';
 import { makeRng, HOBBIES } from '../life.js';
+import { duvet } from './bedding.js';
 import { acquireFace, releaseFace, EXPRESSIONS } from './faces.js';
 
 export { EXPRESSIONS };
@@ -1217,10 +1218,10 @@ class Rig {
       case 'sit': case 'sit_work': case 'sit_eat': case 'sit_read': case 'sit_drive': case 'sit_drink': case 'sit_play': case 'sit_write': case 'sit_guitar': case 'sit_hold_baby': case 'knit': case 'piano': case 'pottery': this.sit(pose, T); break;
       case 'lie': case 'sleep': {
         S.mode = 'lie'; v[C.rp] = -PI / 2; v[C.y] = D.depth * 0.5 + 0.01; const top = D.H / 2; /* origin = mid-length of the body, at every age */ v[C.z] = -top + D.T + D.neck + D.headH; v[C.look] = pose === 'lie' ? 0.5 : 0;
-        v[C.hp] = 0.24; v[C.sp] = 0.13 + 0.025 * sin(T * 1.2); this.legs(0.03, 0.07, 0.06); this.arm('L', 0.05, 0.24, 0.12); this.arm('R', 0.05, 0.24, 0.12);
-        if (pose === 'sleep') { v[C.hy] = 0.35 * (ph > 0.5 ? 1 : -1) + 0.06 * sin(T * 0.13); this.hand('R', 0.02, -0.62 * A, D.depth * 0.75 + 0.05, 1, -0.4, 0.3); if (ph > 0.35) this.hand('L', W * 1.7, -0.02, 0.04, 1, -1, 0.2); }
+        v[C.hp] = 0.24; v[C.sp] = 0.13 + (pose === 'sleep' ? 0.004 : 0.012) * sin(T * 1.2); this.legs(0.03, 0.07, 0.06); this.arm('L', 0.05, 0.24, 0.12); this.arm('R', 0.05, 0.24, 0.12);
+        if (pose === 'sleep') { v[C.hy] = 0.35 * (ph > 0.5 ? 1 : -1) + 0.012 * sin(T * 0.13); this.hand('R', 0.02, -0.62 * A, D.depth * 0.75 + 0.05, 1, -0.4, 0.3); if (ph > 0.35) this.hand('L', W * 1.7, -0.02, 0.04, 1, -1, 0.2); }
         else if (infant) { this.legs(0.7 + 0.35 * sin(T * 3), 0.35, 0.9); v[C.Rh] = 0.7 - 0.35 * sin(T * 3.3); this.arm('L', 0.8 + 0.4 * sin(T * 2.6), 0.6, 0.8); this.arm('R', 0.8 - 0.4 * sin(T * 2.2), 0.6, 0.8); }
-        else { this.hand('L', 0.05, -0.68 * A, D.depth * 0.6 + 0.05, 1, -0.4, 0.3); v[C.Lh] = 0.5; v[C.Lk] = 1.0; } break;
+        else { this.hand('L', 0.05, -0.68 * A, D.depth * 0.6 + 0.05, 1, -0.4, 0.3); if (!this.covered) { v[C.Lh] = 0.5; v[C.Lk] = 1.0; } } break;
       }
       case 'talk': {
         const a = pulse(T * 0.9, 2), b = pulse(T * 0.67 + 2, 2), j = sin(T * 5.2) * 0.04 * A;
@@ -1469,15 +1470,22 @@ export function makeCharacter(spec) {
     else if (hold === 'floor') root.add(m); else { arms[slot].grip.add(m); if (FOLLOW.has(id)) m.rotation.x = PI / 2; else m.userData.level = true; }
     if (id === 'paper' && slot === 'T') lay(m); m.userData.id = id; m.userData.floor = hold === 'floor'; m.userData.slot = slot; props.set(key, m); return m;
   };
-  let extra = null; // blanket or bassinet
+  const lying = { depth: D.depth, half: D.sw * 1.3 + 0.03, foot: D.foot, chin: D.headH + D.neck * 0.5 };      // what a cover has to go over
+  let extra = null, hidden = false; // blanket, swaddle or bassinet
   const showExtra = kind => {
     if (extra && extra.userData.kind !== kind) { extra.visible = false; extra = null; }
     if (!kind || extra) return; extra = own.find(m => m.userData.kind === kind);
     if (!extra) {
       const b = new Build(), col = s.accent ? mixHex(s.accent, 0xfff4e0, 0.25) : MUTED[floor(ph * MUTED.length)];
-      if (kind === 'blanket') { const w = D.sw * 2.75, d = D.depth, top = d * 0.62 + 0.03, R = (y, k, u) => ({ y, w: w * k, d: d / 2 + u, z: (u - d / 2) / 2, c: 0.2 }); const y0 = -D.leg - 0.05; b.loft([R(y0, 0.86, top + D.foot * 0.45), R(y0 + D.leg * 0.2, 0.9, top * 1.0), R(-D.leg * 0.4, 0.92, top * 0.92), R(0, 1, top * 1.05), R(D.T * 0.52, 0.98, top * 1.02)], col); b.loft([R(D.T * 0.47, 1.01, top * 1.12), R(D.T * 0.6, 0.99, top * 1.1)], PAL.cream); }
-      else b.add(PROPS.bassinet[1]());
-      extra = put(kind === 'blanket' ? body : root, b); extra.userData.kind = kind;
+      if (kind === 'blanket') { extra = duvet({ w: D.sw * 2.5 + 0.12, top: max(-D.H * 0.32, lying.chin - D.H * 0.5), foot: D.H * 0.5 + 0.07, drop: 0, bodies: [{ x: 0, z: 0, H: D.H, ...lying }], look: { color: col, second: PAL.cream, kind: s.age < 13 ? 'dots' : 'plain' }, seed: s.seed }); root.add(extra); own.push(extra); extra.userData.kind = kind; extra.visible = true; return; }
+      if (kind === 'swaddle') { // a small parcel: only the face looks out, whatever the arms are doing inside
+        const y0 = D.H * 0.5 - lying.chin, w = D.sw * 2 + 0.05, d = D.depth * 1.45 + 0.03, hem = tint(col, 0.09), y1 = D.H * 0.45;
+        b.loft([{ y: -y1, w: w * 0.5, d: d * 0.6 }, { y: -y1 * 0.72, w: w * 0.86, d: d * 0.95 }, { y: -y1 * 0.1, w: w * 1.04, d: d * 1.1 }, { y: y0 * 0.55, w: w * 1.02, d: d * 1.06 }, { y: y0, w: w * 0.78, d: d * 0.86 }], col);
+        b.loft([{ y: y0 - 0.045, w: w * 0.9, d: d * 0.98 }, { y: y0 + 0.012, w: w * 0.82, d: d * 0.92 }], hem); b.loft([{ y: -y1 * 0.6, w: w * 0.3, d: 0.02 }, { y: y0 * 0.85, w: w * 0.12, d: 0.02 }], hem, { x: w * 0.16, z: d * 0.535, rz: 0.35 });
+        extra = put(root, b); extra.rotation.x = -PI / 2; extra.position.y = d * 0.5 - 0.005; extra.userData.kind = kind; extra.visible = true; return;
+      }
+      b.add(PROPS.bassinet[1]());
+      extra = put(root, b); extra.userData.kind = kind;
     }
     extra.visible = true;
   };
@@ -1505,7 +1513,8 @@ export function makeCharacter(spec) {
     const mine = s.cane && !rig.chair && !o.prop?.match(/umbrella|bouquet/) ? 'cane' : o.prop;
     if (HOLD.has(eff) && mine && PROPS[mine] && s.age > 1.2 && !(rolling && (pose === 'walk' || PROPS[mine][0] === 'low' || PROPS[mine][0] === 'floor') && !/umbrella/.test(mine))) { const h = PROPS[mine][0], two = h === 'two' || h === 'shoulder'; hold = h; active.push(getProp(mine, two ? 'T' : 'L')); }
     for (const p of active) p.visible = true; for (const g of floorGear) for (const m of g.parts) m.visible = true;
-    rig.free = !hold; showExtra(eff === 'sleep' ? 'blanket' : eff === 'bassinet' ? 'bassinet' : null);
+    rig.free = !hold; const small = s.age < 0.5 || rig.parcel && s.age < 1.05;
+    showExtra(small && (eff === 'sleep' || rig.parcel && eff === 'lie') ? 'swaddle' : eff === 'sleep' && !rig.covered ? 'blanket' : eff === 'bassinet' ? 'bassinet' : null);
   }
   function applyHold() {
     const A = D.arm, W = D.sw, w = 0.012 * sin(T * 2.1);
@@ -1524,11 +1533,15 @@ export function makeCharacter(spec) {
   const actor = {
     /** Where a lying baby goes, in this character's local space: set its group.position to x, y, z and rotation.y to ry. Call it after update(); the object is reused. */
     cradle() { const n = nest(D, shown.mode === 'sit'); body.updateMatrix(); spine.updateMatrix(); hv.set(n.x, D.shY + n.y, n.z).applyMatrix4(spine.matrix).applyMatrix4(body.matrix); crib.x = hv.x; crib.y = hv.y; crib.z = hv.z; crib.ry = -PI / 2 + body.rotation.y + spine.rotation.y; return crib; },
-    group: root, height: D.H, head, spec: s,
+    group: root, height: D.H, lying, head, spec: s,
     setPose(name, { gear = true } = {}) { if (!POSES.includes(name)) name = 'idle'; if (name === pose && gear === bigGear && !first) return; bigGear = gear; copyState(from, shown); pose = name; k = first ? 1 : 0; wear(); },
     setExpression(name) { expr = EXPRESSIONS.includes(name) ? name : 'neutral'; rig.mood = expr === 'sad' || expr === 'sick' ? -1 : expr === 'happy' || expr === 'love' ? 1 : 0; },
     /** The table in front of somebody seated: { y: its top, z: how far away the hands come down }, in this character's space; null: none. */
     setDesk(d) { rig.desk = d; const p = props.get('paperT'); if (p) lay(p); },
+    /** Somebody else lays the cover (one duvet for the whole bed), so this one brings none and keeps the legs flat. */
+    cover(on = true, holds = false) { rig.covered = on; rig.holds = holds; wear(); },
+    /** Carried by somebody: a baby comes wrapped. */
+    wrap(on = true) { rig.parcel = on; wear(); },
     /** Holds still and looks ahead, as for a photograph. */
     still(on = true) { rig.still = on; manual = on ? 0 : null; },
     say(on) { saying = !!on; rig.say = saying; },
@@ -1553,6 +1566,7 @@ export function makeCharacter(spec) {
         l.hip.rotation.set(-h, g * v[C[q + 't']], g * v[C[q + 'o']], 'XZY'); l.kn.rotation.x = kn;
         l.an.rotation.x = shown.mode === 'feet' ? b - rig.footPitch(b) : shown.mode === 'sit' ? clamp(b, -0.5, 0.5) : v[C[q + 'a']];
       }
+      { const under = shown.mode === 'lie' && !rig.holds && (rig.covered || extra?.userData.kind === 'swaddle' || extra?.userData.kind === 'blanket'); if (under !== hidden) { hidden = under; for (const q of SIDES) { arms[q].sh.visible = !under; legs[q].hip.visible = !under; } } }      // what is under a cover is under it
       if (tucks.length) { const on = shown.mode === 'feet' || shown.mode === 'sit' || shown.mode === 'lie' && pose !== 'sleep'; if (on !== tucked) { tucked = on; for (const [full, part] of tucks) { full.visible = !on; if (part) part.visible = on; } } }
       if (skirt) { const sit = v[C.sit] > 0.5 || (shown.mode === 'free' && pose !== 'crawl'); skirt.visible = !sit; lap.visible = sit; const lie = shown.mode === 'lie'; const sh = o.skirt > 0.5 ? D.shin : 0, m = max(abs(D.thigh * sin(v[C.Lh]) + sh * sin(v[C.Lh] - v[C.Lk])), abs(D.thigh * sin(v[C.Rh]) + sh * sin(v[C.Rh] - v[C.Rk]))); const flow = skirt.morphTargetInfluences; flow[0] = lie ? (o.skirt > 0.3 ? -0.38 : -0.05) : max(min(0.9, m / (D.depth * 1.1)) * 0.75, hem ? min(2.4, (max(atHem(v[C.Lh], v[C.Lk]), atHem(v[C.Rh], v[C.Rk])) * 1.45 + D.lr * 1.75) / (D.depth * 0.5 * hemWide) - 1) : 0); if (lie && pose === 'sleep') skirt.visible = false; flow[1] = 0.5 * v[C.Lo]; lap.rotation.x = sit ? PI / 2 - (v[C.Lh] + v[C.Rh]) / 2 : 0; }
       if (active.length || floorGear.length) {

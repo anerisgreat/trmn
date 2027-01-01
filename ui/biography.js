@@ -3,6 +3,9 @@
 import { peopleOn, getDay, makeRng, EVENT_INFO } from '../life.js';
 import { SCENES } from '../schedule.js';
 import { BIO } from './quips.js';
+import { ADVENTURES } from '../adventures.js';
+
+const RARE = new Map(ADVENTURES.filter(a => a.tone > 0).map(a => [a.id, a.rate]));      // how often such a thing comes along
 
 const YEAR = 365.25, age = d => Math.floor(d / YEAR), WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'], n2w = n => WORDS[n] ?? String(n), cap = s => s[0].toUpperCase() + s.slice(1);
 const an = s => `${/^(hon|hour)/i.test(s) || /^[aeiou]/i.test(s) && !/^(uni|use|eu|one)/i.test(s) ? 'an' : 'a'} ${s}`, and = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`, some = (n, one, many = one + 's') => `${n2w(n)} ${n === 1 ? one : many}`;
@@ -105,6 +108,12 @@ export function biography(life, day, H) {
     const c = f.children, e0 = ev.find(e => e.day <= day && /^(first|subsequent)_child$/.test(e.id)), d = Math.max(0, e0?.day ?? c[0].birthDay), gone = c.filter(past), adopted = ev.filter(e => e.day <= day && e.e.adopted).length;
     out.push({ day: d, tone: 2, tab: `Age ${age(d)}`, title: c.length === 1 ? `${first(c[0])} arrives` : `The first of ${n2w(c.length)}: ${first(c[0])}`, small: H.dateOf(life, d).date, entry: at(d, e0?.id || 'first_child'), bio: 'children', ids: ['first_child', 'subsequent_child'], lines: [[0, `${name} became a parent at ${age(d)}. ${c.length === 1 ? `One child, ${first(c[0])}` : `${cap(n2w(c.length))} children in the end: ${and(c.slice(0, 6).map(first))}`}.`.replace('in the end: ', day < 45 * YEAR ? 'so far: ' : 'in all: ')],
       [1, gone.length ? `${and(gone.map(first))} died before ${f.him}. We do not joke about that.` : adopted ? `${adopted === c.length ? (c.length === 1 ? 'Adopted' : 'All adopted') : `${cap(n2w(adopted))} of them adopted`}. The whole crew signed the card.` : one('children')]] });
+  }
+  // 6. What they did with the time in between: the rarest of it, with the rest in one breath
+  const did = []; for (const e of ev) if (e.day <= day && RARE.has(e.id) && !did.some(x => x.id === e.id)) did.push(e);
+  if (did.length > 3) {
+    const by = [...did].sort((x, y) => RARE.get(x.id) - RARE.get(y.id) || x.day - y.day), top = by.find(e => at(e.day, e.id)), rest = by.filter(e => e !== top).slice(0, 3).sort((x, y) => x.day - y.day), quoted = e => `“${e.name}”`;
+    if (top) out.push({ day: top.day, tone: top.tone, tab: `Age ${age(top.day)}`, title: top.headline || top.name, small: H.dateOf(life, top.day).date, entry: at(top.day, top.id), bio: 'did', ids: [top.id], lines: [[0, `${cap(n2w(did.length))} adventures so far.`.replace(' so far', day >= life.deathDay - 1 ? ' in one life' : ' so far')], [1, `My favourite episodes: ${and(rest.map(quoted))}.`]] });
   }
   return out;
 }

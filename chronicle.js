@@ -5,6 +5,7 @@
 //   buildChronicle(life)  → { milestones, stats, series, chapters, achievements, epitaph }
 //   statsUpTo(life, day)  → the same `stats` shape, counted from birth through `day`
 
+import { ADVENTURES } from './adventures.js';
 import { makeRng, FIELDS, F, EVENT_INFO, HOBBY_INFO } from './life.js';
 import { climateOf } from './world.js';
 
@@ -342,7 +343,7 @@ const FIRST = new Set(['first_word', 'first_job', 'promotion', 'gain_friend', 'n
   'detention', 'all_nighter', 'student_protest', 'internship', 'roommate_trouble', 'blind_date', 'ran_into_ex', 'housewarming', 'neighbour_feud', 'favourite_cafe_closes', 'child_first_day_school', 'child_in_trouble',
   'grandchild_visit', 'remote_work', 'pay_cut', 'mentor_someone', 'home_renovation', 'car_breakdown', 'road_trip', 'camping_disaster', 'cruise', 'ski_trip', 'bad_haircut', 'night_class', 'cooking_contest', 'chess_tournament',
   'big_catch', 'food_poisoning', 'kidney_stone', 'heatwave', 'big_storm', 'snowed_in', 'meteor_shower', 'blood_donation', 'wedding_guest',
-  'rekindled_friendship', 'meet_partner', 'job_loss', 'exam_failure', 'burnout', 'school_reunion', 'surgery', 'stock_crash', 'financial_windfall', 'arrested', 'big_project', 'child_graduates']);
+  'rekindled_friendship', 'meet_partner', 'job_loss', 'exam_failure', 'burnout', 'school_reunion', 'surgery', 'stock_crash', 'financial_windfall', 'arrested', 'big_project', 'child_graduates', ...ADVENTURES.filter(a => a.tone === 2 || a.after || a.is.has('once')).map(a => a.id)]);
 
 const list = (a, and = 'and') => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} ${and} ${a.at(-1)}`);
 const relation = p => {

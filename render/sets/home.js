@@ -306,8 +306,8 @@ export function win(S, { w = 1.5, h = 1.35, curtain = null, view = null, open = 
   g.add(box(w + 0.34, 0.06, 0.24, frame, 0, -0.14, 0.12));
   if (curtain != null) {
     const n = 3, fw = 0.13, dk = tint(curtain, -0.05), shut = S.home && /depress|sick|sleep_day/.test(S.scene), m = shut ? Math.ceil((w / 2 + 0.3) / fw) : n;
-    g.add(roll(0.022, w + 0.95, S.metal, 0, h + 0.26, 0.2, 6));
-    for (const s of [-1, 1]) for (let i = 0; i < m; i++) g.add(box(fw, h + 0.62, 0.08 + (i % 2) * 0.05, i % 2 ? dk : curtain, s * (w / 2 + 0.36 - i * fw), -0.36, 0.2));
+    g.add(roll(0.022, w + 0.95, S.metal, 0, h + 0.26, 0.31, 6));
+    for (const s of [-1, 1]) for (let i = 0; i < m; i++) g.add(box(fw, h + 0.62, 0.08 + (i % 2) * 0.05, i % 2 ? dk : curtain, s * (w / 2 + 0.36 - i * fw), -0.36, 0.31));
   }
   for (const [i, o] of [sill].flat().entries()) if (o) g.add(at(o, -w * 0.28 + i * 0.42, -0.08, 0.15));
   if (S.home && S.holiday === 'xmas' && kind !== 'steel') g.add(coin(0.17, 0.05, PAL.pine, 0, h * 0.62, 0.13, 9), coin(0.09, 0.06, sky, 0, h * 0.62, 0.13, 8, G), box(0.12, 0.07, 0.03, PAL.wine, 0, h * 0.62 - 0.2, 0.16));
@@ -477,11 +477,12 @@ export function bedFor(S, { w = 1.7, l = 2.15, blanket = S.a, second = S.c, fram
   else if (kind === 'basic') add(g, box(w + 0.02, 0.24, l - 0.1, 0xa08a70, 0, 0.1, 0), ...legs(w, l - 0.1, 0.1, 0.07, PAL.char), ...[-1, 0, 1].map(k => box(0.04, 0.42, 0.04, PAL.char, k * w * 0.45, 0.4, -l / 2)), box(w, 0.04, 0.04, PAL.char, 0, 0.82, -l / 2));
   else if (kind === 'slat') add(g, box(w + 0.1, 0.24, l, frame, 0, 0.1, 0), box(w + 0.14, 1.0, 0.08, frame, 0, 0, -l / 2 - 0.02), box(w + 0.2, 0.06, 0.13, tint(frame, 0.05), 0, 1, -l / 2 - 0.02), box(w + 0.12, 0.42, 0.07, frame, 0, 0.05, l / 2), ...Array.from({ length: 5 }, (_, i) => box(0.06, 0.38, 0.02, tint(frame, 0.05), (i - 2) * w * 0.2, 0.58, -l / 2 + 0.03)));
   else { add(g, box(w + 0.16, 0.24, l + 0.05, tint(S.b, -0.05), 0, 0.1, 0), box(w + 0.4, 1.35, 0.14, S.b, 0, 0, -l / 2 - 0.05)); for (let i = 0; i < 5; i++) add(g, box((w + 0.3) / 5 - 0.03, 0.75, 0.05, tint(S.b, 0.04), (i - 2) * (w + 0.36) / 5, 0.56, -l / 2 + 0.03)); }
-  add(g, box(w + 0.09, 0.3, l * 0.6, blanket, 0, 0.27, l * 0.18), box(w + 0.1, 0.06, 0.28, PAL.white, 0, 0.525, -l * 0.14));
-  if (messy) add(g, rot(box(w * 0.7, 0.08, 0.5, tint(blanket, 0.05), 0.1, 0.55, l * 0.3), 0.05, 0.35));
-  if (w > 1) add(g, box(w + 0.13, 0.31, l * 0.17, second, 0, 0.28, l * 0.32)); // throw across the foot
+  const top = live(group()); add(top, box(w + 0.09, 0.3, l * 0.6, blanket, 0, 0.27, l * 0.18), box(w + 0.1, 0.06, 0.28, PAL.white, 0, 0.525, -l * 0.14));
+  if (messy) add(top, rot(box(w * 0.7, 0.08, 0.5, tint(blanket, 0.05), 0.1, 0.55, l * 0.3), 0.05, 0.35));
+  if (w > 1) add(top, box(w + 0.13, 0.31, l * 0.17, second, 0, 0.28, l * 0.32)); // throw across the foot
   else for (let i = 0; i < 3; i++) add(g, box(w + 0.1, 0.302, 0.07, second, 0, 0.275, l * (0.02 + i * 0.15)));
   for (let i = 0; i < n; i++) { const x = n > 1 ? (i - 0.5) * w * 0.48 : 0; add(g, rot(box(min(0.62, w * 0.75), 0.13, 0.36, PAL.white, x, 0.545, -l / 2 + 0.3), 0.12, range(rb, -0.12, 0.12))); if (tier === 2) add(g, rot(box(0.42, 0.3, 0.12, second, x, 0.58, -l / 2 + 0.16), -0.35)); }
+  add(g, top); g.userData.bed = { w, l, y: 0.555, color: blanket, second, made: top };      // made: the cover of the empty bed; it goes when somebody lies in it
   return g;
 }
 export function crib(S, c = PAL.white) { const g = group(box(1.15, 0.08, 0.68, c, 0, 0.38, 0), box(1.05, 0.12, 0.58, PAL.cream, 0, 0.46, 0), box(0.55, 0.08, 0.59, S.c, 0.22, 0.52, 0)); for (const z of [-0.33, 0.33]) { add(g, box(1.2, 0.05, 0.05, c, 0, z < 0 ? 1.02 : 0.86, z)); for (let i = 0; i < 9; i++) add(g, box(0.03, z < 0 ? 0.62 : 0.46, 0.03, c, -0.52 + i * 0.13, 0.42, z)); } for (const x of [-0.6, 0.6]) add(g, box(0.06, 1.12, 0.74, c, x, 0, 0)); return g; }
@@ -925,7 +926,7 @@ function livingSnug(S, ctx) {
 }
 
 /* Bedrooms */
-const quilt = (S, b, w) => { const cs = [S.a, S.b, S.c, PAL.cream]; for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) add(b, box(w / 5 - 0.03, 0.02, 0.34, cs[(i + j * 2) % 4], (i - 2) * w / 5, 0.565, 0.05 + j * 0.37)); };
+const quilt = (S, bed, w) => { const b = bed.userData.bed.made, cs = [S.a, S.b, S.c, PAL.cream]; for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) add(b, box(w / 5 - 0.03, 0.02, 0.34, cs[(i + j * 2) % 4], (i - 2) * w / 5, 0.565, 0.05 + j * 0.37)); };
 const rockingChair = S => group(armchair(S, { color: S.b, kind: 'frame' }), ...[-0.34, 0.34].map(x => group(beam([x, 0.05, -0.5], [x, 0.0, 0], 0.05, S.wood), beam([x, 0, 0], [x, 0.05, 0.5], 0.05, S.wood))));
 /** Everything about sleeping in a bed at (bx, bz, ry): the bed, night stands, who lies where. */
 function sleeping(S, bx, bz, ry, { w, stands = [-1, 1], blanket } = {}) {
