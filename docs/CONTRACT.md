@@ -196,3 +196,14 @@ A set marks a bed with `group.userData.bed = { w, l, y (mattress top), color, se
 ## Music and subtitles
 `audio.scene(info)` gets the scene: location, sceneId, pose, tone, event, age, clock, weather, climate, holiday, guest (the person's seed and name). `compose(c)` in ui/score.js is pure and runs in Node: `{ style, title, band, beat, bars, bar() }`, notes `{ t, d, i (instrument), n (MIDI), v, part }`. PRNG offsets 1700000-1899999.
 ui/scenario.js is pure too: `makeScript(d)` → the prompt for one scene.
+
+## Extras are people (render/town.js)
+`whoIs(life, day, { role, location, place, scene, post, used, rng, sex })` → `{ person: { id, seed, sex, birthDay, name }, kind, since?, real? }`, or null for the hosts. Pure; the director calls it for every `extra:*`, post and musician. `kind`:
+staff (keeps the post for years; per town and place) · colleague, boss (fixed for one job; real coworkers first) · classmate (one class per school stage, or university) · regular, passer (170 residents per town, who age along) · stranger (seen once) · old friend, old colleague, ex.
+`real` is somebody from `life.people`: also friends up to 900 days before they become one. `origin(life, friend)` = school, university, work or around.
+
+## Adopted children
+Event `first_child`/`subsequent_child` with `adopted: true` and `arrived` (age in years on that day, 0.3-7). The person has `adopted`, `metOnDay` = that day and an earlier `birthDay`. Nobody is at a maternity ward, and nothing is said to be born.
+
+## Faces (render/looks.js)
+`genes` of a person = the older ones (tone, hair, height, build …) plus `FACE`, all 0..1. `GROUPS`: shape and skin are a blend of both parents; nose, eyes, brows, mouth and ears each come from one of them, with up to 20 % of the other. `faceOf(genes, age, sex, build)` gives the measures (`D.F` in characters.js); genes never change with age, only what they do. Grandparents are made backwards from the parent, so that the parent's features come from one of them. Adopted children have genes of their own. Head width and depth are in `D.headW`, `D.headD`: hats, hair, glasses and beards scale with them, so always use these and never a number.

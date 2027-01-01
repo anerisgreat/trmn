@@ -18,6 +18,8 @@ node scripts/check-recap.mjs       # recaps: enough items, everybody's facts, wh
 node scripts/check-specials.mjs   # holidays on the right dates, birthdays, adverts, awards (--show prints a ceremony)
 node scripts/check-story.mjs      # what people say: on topic, no strangers, no repeats (--show prints lines; needs the built model)
 node scripts/check-music.mjs      # 920 songs: length, harmony, ranges, tuning, variety
+node scripts/check-town.mjs       # extras: names, ages, the same barista and classmates, nobody twice (--show SEED)
+node scripts/check-faces.mjs      # strangers differ, children look like both parents, faces keep their shape
 node scripts/check-world.mjs      # weather, food, belongings
 node scripts/shot.mjs '/index.html?dev#seed=1&day=9000&slot=20&pause=1' out.png 1440 900   # headless screenshot
 ```
@@ -71,7 +73,9 @@ After a season is launched its lives are fixed: changes to `life.js`, `world.js`
 | `locations.js` | Wall, floor and accent colours per location. Runs in Node too |
 | `render/kit.js`, `render/props.js` | Low-poly primitives, palette, `bake()`; reusable furniture and scenery |
 | `render/sets/*.js` | The 131 sets, one function per location id |
-| `render/characters.js`, `render/faces.js` | Characters, archetypes, poses, pets, faces |
+| `render/characters.js`, `render/faces.js` | Characters, archetypes, poses, pets; the drawn part of a face |
+| `render/town.js` | Who the extras are: staff, colleagues, classmates, residents, strangers; each with a name, a face and an age. Runs in Node too |
+| `render/looks.js` | The ~45 genes of a face, in groups inherited together (a child has one parent's nose, the other's eyes), and what they measure at every age. New features go here. Preview: `characters-preview.js&sheet=kids&face=1` (real families) |
 | `render/director.js` | Stages one schedule entry: marks, casting (`REGULARS`, `STAFF`), cameras |
 | `render/post.js`, `render/sky.js` | Colour grade and grain, a film stock for every age (`STOCK`), less colour after a death; sun, stars, rain and snow |
 | `dev/` | Preview pages for sets and characters |

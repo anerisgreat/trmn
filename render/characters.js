@@ -6,6 +6,7 @@ import { THREE, PAL, tint, box, cyl, cone, ball, group, at, beam, prism } from '
 import { makeRng, HOBBIES } from '../life.js';
 import { duvet } from './bedding.js';
 import { acquireFace, releaseFace, EXPRESSIONS } from './faces.js';
+import { rawFace, mixFace, parentFace, faceOf } from './looks.js';
 
 export { EXPRESSIONS };
 export const POSES = ['idle', 'walk', 'run', 'sit', 'sit_work', 'sit_eat', 'sit_read', 'sit_drive', 'lie', 'sleep', 'talk', 'wave', 'cheer', 'dance', 'hug', 'cry', 'cook', 'clean', 'carry', 'hammer', 'paint', 'guitar', 'phone', 'push_swing', 'crawl', 'sick', 'think', 'bow', 'exercise', 'chop',
@@ -89,7 +90,10 @@ function panel(b, R, y0, y1, w0, w1, color, { out = 0.008, side = 1, x = 0, x1 =
 
 const SKIN = [0xf8d7bd, 0xf0c29b, 0xe0ab7e, 0xc88d60, 0xa56f4a, 0x80553b, 0x634130];
 const skinHex = t => { const x = clamp(t) * (SKIN.length - 1), i = min(SKIN.length - 2, floor(x)); return mixHex(SKIN[i], SKIN[i + 1], x - i); };
-const EYES = [0x7a4a28, 0x5a8f5c, 0x4c86b8, 0x8f9aa2];
+/** The same tone, a little rosier or a little more olive. */
+const skinOf = g => { const c = skinHex(g.tone), k = ((g.hue ?? 0.5) - 0.5) * 0.3; return mixHex(c, k > 0 ? 0xe58a72 : 0xb5a04e, Math.abs(k) * (g.tone > 0.6 ? 0.7 : 1)); };
+const EYES = [[0x4a2c1c, 0x7a4a28, 0xa8692c, 0x94793a], [0x3f7a52, 0x5a8f5c, 0x7f9a4c, 0x8f8a45], [0x2f62a0, 0x4c86b8, 0x6fb0d0, 0x3f8f9c], [0x66727c, 0x8f9aa2, 0x7d90a8, 0xa9a898]];      // brown, green, blue, grey: four shades each
+const eyeOf = g => EYES[g.eye][min(3, floor((g.eshade ?? 0.3) * 4))];
 const RECORD_HAIR = [[0.95, 0], [0.62, 0.1], [0.16, 0.1], [0.4, 0.9]]; // black, brown, blond, red → [dark, red]
 function hairHex(dark, red) {
   const base = dark > 0.6 ? mixHex(0x6b4128, 0x2a211f, (dark - 0.6) / 0.4) : mixHex(0xe8bf74, 0x6b4128, dark / 0.6);
@@ -99,7 +103,7 @@ const GENES = ['tone', 'dark', 'red', 'nose', 'ear', 'brow', 'jaw', 'gap', 'frec
 function rawGenes(seed, rec) {
   const r = makeRng(seed | 0, 410000), g = {};
   for (const k of GENES) g[k] = r();
-  g.tone = g.tone ** 1.35; g.red *= g.red; g.eye = floor(r() * 4);
+  g.tone = g.tone ** 1.35; g.red *= g.red; g.eye = floor(r() * 4); rawFace(makeRng(seed | 0, 411000), g);
   if (rec) { if (rec.hairColor != null) [g.dark, g.red] = RECORD_HAIR[rec.hairColor & 3]; if (rec.eyeColor != null) g.eye = rec.eyeColor & 3; if (rec.hairType != null) g.curl = (rec.hairType & 3) / 3; }
   return settle(g);
 }
@@ -107,22 +111,25 @@ const settle = g => { if (g.tone > 0.45) { g.dark = max(g.dark, 0.72 + g.tone * 
 function mixGenes(a, b, r) {
   const g = {};
   for (const k of GENES) g[k] = lerp(a[k], b[k], k === 'tone' ? 0.25 + r() * 0.5 : r() < 0.5 ? r() * 0.3 : 1 - r() * 0.3);
-  g.eye = r() < 0.5 ? a.eye : b.eye; return settle(g);
+  g.eye = r() < 0.5 ? a.eye : b.eye; return settle(mixFace(a, b, r, g));
 }
+const FACIAL = new Set(['nose', 'ear', 'brow', 'jaw', 'gap', 'eyeSize']);
 const _fam = new Map();
+/** For scripts/check-faces.mjs. */
+export const genesOf = (masterSeed, id, people) => familyGenes(masterSeed, id, people), strangerGenes = (seed, rec) => rawGenes(seed, rec);
 function familyGenes(ms, id, people) {
   const key = `${ms}|${id}`; if (_fam.has(key)) return _fam.get(key);
   const r = makeRng((ms ^ hashStr(id)) | 0, 420000), own = rawGenes((ms ^ hashStr(id)) | 0); let g;
-  const toward = (o, k) => { const n = { ...own }; for (const q of GENES) n[q] = lerp(own[q], o[q], k); if (r() < 0.6) n.eye = o.eye; return settle(n); };
+  const toward = (o, k, half) => { const n = { ...own }; for (const q of GENES) if (!FACIAL.has(q)) n[q] = lerp(own[q], o[q], k); if (r() < 0.6) n.eye = o.eye; return settle(parentFace(o, half, r, n)); };
   if (id === 'mother') g = own;
   else if (id === 'father') { g = own; g.tone = lerp(own.tone, familyGenes(ms, 'mother').tone, 0.5); settle(g); }
-  else if (/^maternal/.test(id)) g = toward(familyGenes(ms, 'mother'), 0.72);
-  else if (/^paternal/.test(id)) g = toward(familyGenes(ms, 'father'), 0.72);
+  else if (/^maternal/.test(id)) g = toward(familyGenes(ms, 'mother'), 0.72, /father$/.test(id) ? 1 : 0);
+  else if (/^paternal/.test(id)) g = toward(familyGenes(ms, 'father'), 0.72, /father$/.test(id) ? 1 : 0);
   else if (id === 'self' || /^sibling/.test(id)) g = mixGenes(familyGenes(ms, 'mother'), familyGenes(ms, 'father'), r);
-  else if (/^grandchild/.test(id)) g = toward(familyGenes(ms, people?.get?.(id)?.parentId ?? 'child_0', people), 0.55);
+  else if (/^(great_)?grandchild/.test(id)) g = mixGenes(familyGenes(ms, people?.get?.(id)?.parentId ?? (/^great/.test(id) ? 'grandchild_0' : 'child_0'), people), own, r);
   else if (/^child/.test(id)) {
     const rec = people?.get?.(id), other = rec?.otherParentId && people.get(rec.otherParentId);
-    g = mixGenes(familyGenes(ms, 'self'), other ? rawGenes(other.seed, other) : own, r);
+    g = rec?.adopted ? rawGenes(rec.seed, rec) : mixGenes(familyGenes(ms, 'self'), other ? rawGenes(other.seed, other) : own, r);
   } else g = own;
   if (_fam.size > 400) _fam.clear();
   if (people || !/child/.test(id)) _fam.set(key, g);
@@ -437,12 +444,12 @@ function baseSpec(g, r, { age, sex, seed, accent = null, state = null, had = nul
   const hc = hairHex(g.dark, g.red), era = floor(age / 7), since = id => had?.[id] == null || had[id] > day ? Infinity : day - had[id];
   const dyed = age > 14 && age < 40 && st.taste === 'edgy' && noise(seed, 90 + era) < 0.45 ? DYES[floor(N(91) * 5)] : age > 68 && fem && N(92) < 0.12 ? 0xc9b9d8 : fem && age > 42 && age < 66 && N(93) < 0.45 ? hc : null;
   const s = {
-    seed: seed | 0, age, sex, genes: g, style: st, skin: skinHex(g.tone), eye: g.tone < 0.35 && N(94) < 0.12 ? 0x9a7a3a : EYES[g.eye],
+    seed: seed | 0, age, sex, genes: g, style: st, skin: skinOf(g), eye: eyeOf(g), eye2: N(94) < 0.008 ? eyeOf({ ...g, eye: (g.eye + 2) % 4 }) : null,
     hair: { style: hairFor(g, seed, age, fem), color: dyed ?? mixHex(hc, 0xdad5cb, grey * grey * 0.4 + grey * 0.55), temple: mixHex(hc, 0xdad5cb, clamp((age - greyStart + 7) / 20) * 0.92) }, baseHair: hc, grey,
     beard: !fem && age > 21 && N(95) < 0.42 ? (a => a[floor(noise(seed, 96 + floor(age / 12)) * a.length)])(age > 55 ? ['full', 'moustache', 'full', 'long', 'chops', 'goatee'] : ['stubble', 'full', 'moustache', 'goatee', 'stubble', 'handlebar', 'chops']) : null,
     glasses: N(97) < (age > 45 ? 0.5 : age > 7 ? 0.16 : 0) ? (a => a[floor(N(98) * a.length)])(age > 58 ? ['round', 'square', 'halfmoon', 'browline'] : fem ? ['round', 'square', 'cateye'] : ['round', 'square', 'browline', 'aviator']) : null,
     build: clamp(g.build * 0.8 + 0.1 + (N(99) - 0.5) * 0.24 + (age > 35 && age < 75 ? 0.12 : 0)), frame: [lerp(0.93, 1.09, N(100)), lerp(0.93, 1.1, N(101))], cane: age >= 80 || (age > 74 && g.build > 0.6),
-    vitiligo: N(102) < 0.022, hearing: (age > 66 && N(103) < 0.24) || N(103) < 0.014, braces: age > 10.5 && age < 16 && N(104) < 0.26, mole: N(105) < 0.2 ? (N(106) < 0.5 ? 1 : 2) : 0, scar: N(107) < 0.03,
+    vitiligo: N(102) < 0.022, hearing: (age > 66 && N(103) < 0.24) || N(103) < 0.014, braces: age > 10.5 && age < 16 && N(104) < 0.26, mole: N(105) < 0.24 ? 1 + floor(N(106) * 6) : 0, scar: N(107) < 0.03,
     tattoo: age > 19 && N(108) < (st.taste === 'edgy' ? 0.6 : 0.13) ? 1 + floor(N(109) * 3) : 0, earrings: age > 6 && (st.sig === 'earrings' || (fem ? N(110) < 0.4 : N(110) < 0.06)), mobility: null,
   };
   if (age > 17) s.veil = fem ? (N(114) < 0.035 ? 'hijab' : null) : N(114) < 0.015 ? 'turban' : N(114) < 0.03 ? 'kippah' : null;
@@ -513,10 +520,12 @@ export function specForPerson(person, day = 0, { scene = '', masterSeed, locatio
 
 const UNDRESSED = new Set(['swimmer', 'beachgoer', 'surfer', 'lifeguard', 'bride', 'groom', 'dancer', 'skier', 'fisherman', 'firefighter', 'judge']), CIVIL = new Set(['child', 'teen', 'adult', 'elder', 'student', 'office_worker', 'executive', 'teacher', 'librarian', 'hippie', 'punk', 'goth', 'influencer', 'knitter', 'mourner', 'tourist', 'gamer', 'artist', 'musician']);
 /** wear (optional): the same weather and place fields as for the others, so that passers-by dress for the day. */
-export function specForExtra(archetype = 'adult', rng = makeRng(1, 1), wear = null) {
-  const r = rng, seed = floor(r() * 2 ** 31), g = rawGenes(seed);
+const HOSTS = { host1: 107, host2: 115 };      // Dot and Gus always have the same face
+/** who (optional, see town.js): { seed, age, sex } of somebody who exists. */
+export function specForExtra(archetype = 'adult', rng = makeRng(1, 1), wear = null, who = null) {
+  const r = rng, drawn = floor(r() * 2 ** 31), seed = who?.seed ?? HOSTS[archetype] ?? drawn, g = rawGenes(seed);
   const [lo, hi] = { baby: [0.35, 0.9], toddler: [1.6, 3], child: [5, 11], teen: [14, 17.9], elder: [70, 88], student: [15, 22], athlete: [20, 30], punk: [18, 30], goth: [17, 28], gamer: [16, 28], judge: [55, 70], director_man: [58, 66], host1: [46, 47], host2: [62, 63], executive: [42, 60], priest: [48, 70], librarian: [40, 64], bride: [24, 34], groom: [24, 36], lifeguard: [20, 30], hippie: [24, 50], knitter: [58, 82], fisherman: [42, 68], swimmer: [18, 40], dancer: [18, 32], surfer: [18, 34], skier: [18, 48], influencer: [19, 29], delivery_rider: [19, 34], soldier: [20, 38], climber: [20, 42], cyclist: [22, 55], monk: [30, 70], barber: [30, 58] }[archetype] || [24, 58];
-  const age = lerp(lo, hi, r()), sex = archetype === 'bride' || archetype === 'host1' ? 0 : ['groom', 'director_man', 'host2'].includes(archetype) ? 1 : r() < 0.5 ? 0 : 1;
+  const luck = r(), coin = ['bride', 'host1', 'groom', 'director_man', 'host2'].includes(archetype) ? 0 : r(), age = who?.age ?? lerp(lo, hi, luck), sex = who?.sex ?? (archetype === 'bride' || archetype === 'host1' ? 0 : ['groom', 'director_man', 'host2'].includes(archetype) ? 1 : coin < 0.5 ? 0 : 1);
   const s = baseSpec(g, r, { age, sex, seed });
   s.archetype = archetype;
   s.outfit = WORK[archetype] ? WORK[archetype](r, !sex) : casual(r, age, !sex, { season: wear?.season ?? 1, hi: wear?.hi, st: s.style, wealth: 15 + noise(seed, 121) * 80, hobby: HOBBIES[floor(noise(seed, 122) * HOBBIES.length)] });
@@ -552,7 +561,7 @@ function measure({ age, sex, genes, build, frame = [1, 1], bump = 0 }) {
   const grown = clamp((age - 11) / 8), male = sex ? 1 : 0;
   const H = curve([[0, 0.56], [0.5, 0.66], [1, 0.76], [2, 0.88], [4, 1.04], [7, 1.22], [10, 1.38], [13, 1.54], [16, 1.67], [19, 1.73], [62, 1.72], [78, 1.66], [90, 1.58], [104, 1.5]], age)
     * (1 + grown * (male ? 0.025 : -0.045) + (genes.hgt - 0.5) * 0.12);
-  const headH = curve([[0, 0.24], [1, 0.3], [3, 0.335], [7, 0.36], [12, 0.375], [18, 0.385], [104, 0.385]], age);
+  const F = faceOf(genes, age, sex, build), headH = F.h * curve([[0, 0.24], [1, 0.3], [3, 0.335], [7, 0.36], [12, 0.375], [18, 0.385], [104, 0.385]], age);
   const neck = curve([[0, -0.005], [2, 0.005], [8, 0.025], [18, 0.045], [104, 0.04]], age);
   const rest = H - headH - neck, leg = rest * curve([[0, 0.36], [1, 0.42], [3, 0.5], [7, 0.56], [12, 0.61], [18, 0.625], [104, 0.625]], age), T = rest - leg;
   const fat = lerp(0.84, 1.28, build ?? 0.45), bulk = lerp(1, fat, clamp(age / 14));
@@ -562,7 +571,7 @@ function measure({ age, sex, genes, build, frame = [1, 1], bump = 0 }) {
   const lr = curve([[0, 0.043], [1, 0.052], [6, 0.056], [18, 0.081], [104, 0.073]], age) * lerp(1, bulk, 0.75);
   const hipW = sw * (1.28 + grown * (male ? 0 : 0.22)) * lerp(1, bulk, 0.35) * lerp(1, frame[1], grown), depth = curve([[0, 0.125], [1, 0.15], [6, 0.165], [18, 0.215], [104, 0.215]], age) * bulk;
   const foot = curve([[0, 0.07], [2, 0.13], [8, 0.2], [18, 0.26], [104, 0.26]], age);
-  return { H, headH, headW: headH * 0.98, headD: headH * 0.9, neck, leg, T, sw, arm, up: arm * 0.48, fo: arm * 0.52, ar, lr, hipW, depth, bulk, foot, thigh: leg * 0.47, ankleH: leg * 0.085, shin: leg * 0.445, hipX: hipW * 0.26, k: arm / 0.62, shY: T * 0.86, belly: clamp((age - 30) / 25) * clamp((build - 0.35) * 1.6) * 0.09 + bump * 0.105 };
+  return { H, headH, F, headW: headH / F.h * 0.98 * F.w, headD: headH * 0.9 * lerp(1, F.w, 0.3), neck, leg, T, sw, arm, up: arm * 0.48, fo: arm * 0.52, ar, lr, hipW, depth, bulk, foot, thigh: leg * 0.47, ankleH: leg * 0.085, shin: leg * 0.445, hipX: hipW * 0.26, k: arm / 0.62, shY: T * 0.86, belly: clamp((age - 30) / 25) * clamp((build - 0.35) * 1.6) * 0.09 + bump * 0.105 };
 }
 
 // ─── body parts ──────────────────────────────────────────────────────────────
@@ -803,15 +812,19 @@ const WRAPPED = new Set(['swimcap', 'hijab', 'turban', 'wig']); // the hat is th
 const PERCHED = new Set(['sailorcap', 'bakercap', 'crown', 'pillbox', 'veilhat', 'nurse', 'beret', 'dirberet', 'clownhat']); // sit on top of the hair, so the hair below them shows
 
 function buildHead(D, s, o) {
-  const b = new Build(), h = D.headH, w = D.headW, d = D.headD, g = s.genes, sk = s.skin, baby = clamp(1 - s.age / 4);
+  const b = new Build(), h = D.headH, w = D.headW, d = D.headD, sk = s.skin;
   const ring = (y, k, f, bk, c = 0.2) => ({ y: y * h, w: w * k, d: d * (f + bk), z: d * (f - bk) / 2, c });
-  const jaw = 0.8 + g.jaw * 0.12 + baby * 0.1 + (s.sex && s.age > 16 ? 0.04 : 0);
-  b.loft([ring(0, jaw * 0.74, 0.42, 0.28), ring(0.13, jaw, 0.5, 0.42, 0.18), ring(0.42, 1.0 + baby * 0.05, 0.5, 0.52, 0.17), ring(0.74, 0.98 + baby * 0.05, 0.5, 0.54, 0.17), ring(0.93, 0.8, 0.4, 0.44), ring(1.0, 0.5, 0.22, 0.28)], sk);
-  const ns = (0.1 + g.nose * 0.05) * (1 - baby * 0.4) * (1 + clamp((s.age - 50) / 60) * 0.35), nx = s.clown ? 0xd8302a : mixHex(sk, 0xc9543f, 0.16);
+  const F = D.F, N = F.nose, E = F.ear;
+  b.loft([{ ...ring(-F.chinL, F.chin, F.jut, 0.2), c: F.edge + 0.04 }, ring(0.13, F.jaw, 0.5, 0.42, F.edge), ring(0.28, F.low, 0.5, 0.48, F.edge), ring(0.44, F.cheek, 0.5, 0.52, F.edge * 0.9), ring(0.74, F.fore, 0.5, 0.54, F.edge * 0.9), ring(0.93, F.crown, 0.4, 0.44, 0.22), ring(1.0, F.crown * 0.62, 0.22, 0.28, 0.24)], sk);
+  const nx = s.clown ? 0xd8302a : mixHex(sk, 0xc9543f, N.red);
   if (s.clown) b.add(ball(h * 0.125, nx, 0, h * 0.38, d * 0.56, 0));
-  else b.loft([{ y: 0, w: w * ns * 1.35, d: d * ns * 1.5, z: 0 }, { y: h * ns * 0.55, w: w * ns * 1.25, d: d * ns * 1.4 }, { y: h * ns * 1.5, w: w * ns * 0.6, d: d * ns * 0.3, z: -d * ns * 0.3 }], nx, { y: h * (0.36 - baby * 0.03), z: d * 0.5 });
-  const es = (0.17 + g.ear * 0.07) * (1 + clamp((s.age - 60) / 60) * 0.35);
-  for (const x of [-1, 1]) b.loft([{ y: 0, w: w * 0.07, d: d * es * 0.6 }, { y: h * es * 0.6, w: w * 0.1, d: d * es }, { y: h * es * 1.15, w: w * 0.06, d: d * es * 0.7 }], dk(sk, 0.02), { x: x * w * 0.53, y: h * 0.33, z: -d * 0.02, rz: -x * 0.18 });
+  else if (N.button) { b.add(ball(w * (0.045 + N.w * 0.2), nx, 0, h * (N.y + 0.02 + N.tilt * 0.01), d * (0.5 + N.p * 0.28), 1)); }
+  else {      // from below: underside, tip, back, root. tilt: -1 a hook, 1 turned up
+    const back = d * 0.03, at = (y, k, p, c = 0.24) => ({ y: h * y, w: w * N.w * k, d: d * p + back, z: (d * p - back) / 2, c }), L = N.l, P = N.p, up = max(0, N.tilt), dn = max(0, -N.tilt), tip = L * (0.2 + up * 0.24 - dn * 0.1), q = 0.86 + N.bulb * 0.42;
+    b.loft([at(-L * 0.06 * (1 - up), 0.78, P * (0.35 + dn * 0.55)), at(tip, q, P * (1 + N.bulb * 0.16)), at(tip + L * 0.2, lerp(0.62, 0.86, N.bulb), P * (0.84 - up * 0.2)), at(lerp(tip + L * 0.2, L, 0.5), 0.56, P * (0.52 - up * 0.18 + N.hump * 0.42)), at(L, 0.4, P * 0.1)], nx, { y: h * (N.y - dn * 0.01), z: d * 0.5 });
+    if (N.wing) for (const x of [-1, 1]) b.loft([{ y: 0, w: w * 0.045, d: d * P * 0.6 }, { y: h * (0.035 + N.wing * 0.03), w: w * 0.065, d: d * P * 0.8 }, { y: h * (0.06 + N.wing * 0.045), w: w * 0.03, d: d * P * 0.3 }], dk(nx, 0.015), { x: x * w * N.w * (0.42 + N.wing * 0.1), y: h * (N.y - 0.004), z: d * (0.5 + P * 0.2) });
+  }
+  for (const x of [-1, 1]) b.loft([{ y: -h * E.lobe * 0.03, w: w * 0.055, d: d * E.s * lerp(0.35, 0.72, E.lobe) }, { y: h * E.s * 0.3, w: w * 0.08, d: d * E.s * 0.72 }, { y: h * E.s * 0.75, w: w * 0.1, d: d * E.s * 1.02, z: -d * 0.01 }, { y: h * E.s * (1.12 + E.tip * 0.22), w: w * 0.05, d: d * E.s * lerp(0.78, 0.3, E.tip), z: -d * 0.02 }], dk(sk, 0.02), { x: x * w * 0.515, y: h * E.y, z: -d * 0.02, rz: -x * (0.06 + E.out * 0.5), ry: x * E.out * 0.55 });
   hair(b, D, s, o, ring); if (s.beard) beard(b, D, s, ring);
   hat(b, D, s, o, ring);
   if (s.glasses) glasses(b, D, s);
@@ -824,7 +837,7 @@ function buildHead(D, s, o) {
 
 function glasses(b, D, s) {
   const { headH: h, headW: w, headD: d } = D, k = s.glasses, dark = k === 'shades', col = k === 'aviator' ? 0xc9a24a : k === 'cateye' ? 0x7a2f48 : dark ? 0x25232b : k === 'goggles' ? 0xd9a441 : k === 'roundtint' ? 0xd9a441 : s.grey > 0.5 ? 0x8a6b3a : 0x3a2f35;
-  const gold = k === 'aviator' || k === 'halfmoon', z = d * 0.5 + 0.016 * D.k + 0.004, y = h * (s.age < 3 ? 0.4 : 0.455), r = w * 0.155, gx = w * 0.205;
+  const gold = k === 'aviator' || k === 'halfmoon', z = d * 0.5 + 0.016 * D.k + 0.004, y = h * (s.age < 3 ? 0.4 : 0.455), r = D.headH * 0.152, gx = D.headH * 0.2 + (D.F.eye.gap - 24) * D.headH * 0.0045;
   for (const x of [-1, 1]) {
     if (k === 'goggles') { b.loft([{ y: -r * 0.9, w: r * 1.9, d: 0.03, c: 0.3 }, { y: r * 0.9, w: r * 2.1, d: 0.03, c: 0.3 }], 0x3f6f86, { x: x * gx, y, z }); b.loft([{ y: -r * 0.55, w: r * 1.3, d: 0.034, c: 0.3 }, { y: r * 0.55, w: r * 1.5, d: 0.034, c: 0.3 }], 0xa9dcea, { x: x * gx, y, z: z + 0.002 }); }
     else if (k === 'halfmoon') for (const [a, e] of [[[-1, 0], [1, 0]], [[-1, 0], [-0.5, -0.85]], [[-0.5, -0.85], [0.5, -0.85]], [[0.5, -0.85], [1, 0]]]) b.add(beam([x * gx + a[0] * r, y - r * 0.45 + a[1] * r, z], [x * gx + e[0] * r, y - r * 0.45 + e[1] * r, z], 0.011, 0xc9a24a));
@@ -842,13 +855,13 @@ function glasses(b, D, s) {
 
 function beard(b, D, s, ring) {
   const { headH: h, headW: w, headD: d } = D, c = dk(s.hair.color, 0.02), k = s.beard;
-  if (k === 'stubble') return;
+  if (k === 'stubble') return; const J = max(0.86, D.F.jaw / 0.93, D.F.low / 1.02), low = D.F.chinL;
   if (k !== 'goatee' && k !== 'chops') for (const x of [-1, 1]) b.loft([{ y: 0, w: h * 0.05, d: 0.03 }, { y: w * 0.16, w: h * 0.09, d: 0.035 }], c, { x: x * w * 0.17, y: h * 0.275, z: d * 0.515, rz: x * PI / 2 - x * 0.22 });
   if (k === 'handlebar') for (const x of [-1, 1]) b.loft([{ y: 0, w: h * 0.06, d: 0.03 }, { y: h * 0.13, w: h * 0.02, d: 0.02, x: x * h * 0.03 }], c, { x: x * w * 0.32, y: h * 0.25, z: d * 0.52 });
   if (k === 'chops') for (const x of [-1, 1]) b.loft([{ y: h * 0.06, w: w * 0.14, d: d * 0.4, z: d * 0.05 }, { y: h * 0.24, w: w * 0.12, d: d * 0.36 }, { y: h * 0.52, w: w * 0.07, d: d * 0.2, z: -d * 0.03 }], c, { x: x * w * 0.48, z: d * 0.2 });
   if (k === 'long') b.loft([{ y: -h * 0.62, w: w * 0.2, d: d * 0.1, z: d * 0.42 }, { y: -h * 0.3, w: w * 0.6, d: d * 0.26, z: d * 0.4 }, { y: -h * 0.02, w: w * 0.84, d: d * 0.46, z: d * 0.32 }], tint(c, 0.03));
-  if (k === 'full' || k === 'long') { b.loft([{ ...ring(-0.12, 0.5, 0.42, 0.0), c: 0.3 }, { ...ring(0.0, 0.84, 0.53, 0.02) }, { ...ring(0.12, 1.0, 0.535, 0.0) }, { ...ring(0.175, 1.03, 0.53, 0.0) }], c); for (const x of [-1, 1]) b.box(w * 0.05, h * 0.32, d * 0.24, c, x * w * 0.505, h * 0.16, d * 0.12); }
-  if (k === 'goatee') b.loft([{ y: -h * 0.09, w: w * 0.14, d: d * 0.1 }, { y: h * 0.02, w: w * 0.3, d: d * 0.14 }, { y: h * 0.11, w: w * 0.24, d: d * 0.08 }], c, { z: d * 0.48 });
+  if (k === 'full' || k === 'long') { b.loft([{ ...ring(-0.12 - low, 0.5 * J, 0.42, 0.0), c: 0.3 }, { ...ring(0.0, 0.86 * J, 0.555, 0.02) }, { ...ring(0.12, 1.0 * J, 0.545, 0.0) }, { ...ring(0.175, 1.03 * J, 0.53, 0.0) }], c); for (const x of [-1, 1]) b.box(w * 0.05, h * 0.32, d * 0.24, c, x * w * 0.505, h * 0.16, d * 0.12); }
+  if (k === 'goatee') b.loft([{ y: -h * (0.09 + low), w: w * 0.14, d: d * 0.1 }, { y: h * 0.02, w: w * 0.3, d: d * 0.14 }, { y: h * 0.11, w: w * 0.24, d: d * 0.08 }], c, { z: d * 0.48 });
 }
 
 function hair(b, D, s, o, ring) {
@@ -857,7 +870,7 @@ function hair(b, D, s, o, ring) {
   // building blocks
   const cap = (y0 = 0.78, top = 1.1, k = 1.09) => { if (hatted) top = covered ? 1.02 : 1.05; b.loft([ring(y0, k, 0.53, 0.58), ring(min(0.95, top - 0.06), k * 0.96, 0.49, 0.54, 0.24), ring(top, k * 0.62, 0.28, 0.34, 0.3)], c); };
   const back = (y0 = 0.2, k = 1.1, f = 0.02, deep = 0.6) => b.loft([ring(y0, k * 0.94, f, deep - 0.05), ring(y0 + (0.8 - y0) * 0.4, k, f, deep), ring(covered ? 0.77 : 0.84, k, f, deep)], c);
-  const sides = (y0, f = 0.3, t = 0.07) => { for (const x of [-1, 1]) b.loft([{ y: h * y0, w: w * t, d: d * (f + 0.2) }, { y: h * (covered ? 0.78 : 0.86), w: w * (t + 0.03), d: d * (f + 0.4) }], ct, { x: x * w * 0.53, z: d * (f - 0.2) / 2 }); };
+  const sides = (y0, f = 0.3, t = 0.07) => { for (const x of [-1, 1]) b.loft([{ y: h * y0, w: w * t, d: d * (f + 0.2) }, { y: h * (covered ? 0.78 : 0.86), w: w * (t + 0.03), d: d * (f + 0.4) }], y0 < 0.4 ? mixHex(c, ct, 0.3) : ct, { x: x * w * 0.53, z: d * (f - 0.2) / 2 }); };
   const fringe = (y0, w0 = 0.98, x = 0, slant = 0) => { if (covered) b.loft([{ y: h * min(y0, 0.69), w: w * w0 * 0.9, d: d * 0.06 }, { y: h * 0.79, w: w * w0 * 0.94, d: d * 0.07 }], c2, { x: w * x * 0.4, z: d * 0.5 }); else b.loft([{ y: h * y0, w: w * w0 * 0.94, d: d * 0.07 }, { y: h * 0.9, w: w * w0, d: d * 0.14, z: -d * 0.03 }], c2, { x: w * x, z: d * 0.535, rz: slant }); };
   const puff = (r, x, y, z, col = c, det = 1) => b.add(ball(r * h, col, x * w, y * h, z * d, det));
   const strand = (pts, r0, r1, col = c) => { for (let i = 0; i + 1 < pts.length; i++) { const n = pts.length - 1; b.add(beam(pts[i].map((v, j) => v * [w, h, d][j]), pts[i + 1].map((v, j) => v * [w, h, d][j]), lerp(r0, r1, i / n) * h, i % 2 ? tint(col, 0.02) : col)); } };
@@ -1431,7 +1444,7 @@ const LAP_TILT = { phone: -0.5, notepad: -0.45 }, TOPS = { broom: 0.98, pitchfor
 export function makeCharacter(spec) {
   if (spec.kind === 'pet') return makePet(spec.species, makeRng(spec.seed | 0, 1), spec);
   const s = { seed: 1, age: 30, sex: 1, build: 0.45, ...spec };
-  s.genes = s.genes ?? rawGenes(s.seed); s.skin = s.skin ?? skinHex(s.genes.tone); s.eye = s.eye ?? EYES[s.genes.eye];
+  s.genes = s.genes ?? rawGenes(s.seed); s.skin = s.skin ?? skinOf(s.genes); s.eye = s.eye ?? eyeOf(s.genes);
   s.hair = s.hair ?? { style: 'short', color: hairHex(s.genes.dark, s.genes.red) }; s.baseHair = s.baseHair ?? s.hair.color; s.grey = s.grey ?? 0;
   s.outfit = { acc: [], ...(s.outfit ?? casual(makeRng(s.seed, 2), s.age, !s.sex)) };
   const o = s.outfit, D = measure(s); D.front = max(D.depth * 0.57, D.depth * 0.48 + D.belly * 1.3) + (o.coat != null ? 0.05 : 0.03); const rig = new Rig(D, s), ph = noise(s.seed, 77);
@@ -1455,7 +1468,9 @@ export function makeCharacter(spec) {
   // face
   const faceMat = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const fs = D.headH * 0.8, face = new THREE.Mesh(new THREE.PlaneGeometry(fs, fs * 0.94), faceMat); face.position.set(0, D.headH * 0.055 + fs * 0.47, D.headD * 0.5 + 0.004); face.receiveShadow = true; face.renderOrder = 1; head.add(face);
-  const held = new Map(), fp = { skin: s.skin, eye: s.eye, brow: mixHex(s.grey > 0.6 ? s.hair.color : s.baseHair, 0x2a1d1c, s.grey > 0.6 ? 0.25 : 0.35), browW: +(3 + s.genes.brow * 2 + (s.sex && s.age > 14 ? 1.2 : 0)).toFixed(1), gap: +(s.genes.gap - 0.3).toFixed(1), eyeSize: +((s.age < 4 ? 1.12 : s.age < 13 ? 1.06 : 0.94) + s.genes.eyeSize * 0.1).toFixed(2), lash: !s.sex && s.age > 3, freckles: s.genes.freck > 0.68 && s.genes.tone < 0.5, stubble: s.beard === 'stubble' ? s.hair.color : null, lips: s.lips ?? (!s.sex && s.age > 16 ? mixHex(s.skin, 0xb23a48, 0.62) : null), age: floor(s.age < 45 ? (s.age < 3 ? 1 : 20) : s.age / 5) * (s.age < 45 ? 1 : 5), clown: s.clown, vit: s.vitiligo, braces: s.braces, mole: s.mole, scar: s.scar, spots: s.age > 72 && s.genes.freck > 0.4 };
+  const F = D.F, fem = !s.sex && s.age > 16, N2 = k => noise(s.seed, k), old = s.age < 45 ? (s.age < 3 ? 1 : 20) : floor(s.age / 5) * 5, room = D.headW * D.F.cheek * (0.5 - F.edge * 0.9) / fs * 128;      // half the flat front of the face, in the units of the picture
+  const held = new Map(), fp = { skin: s.skin, eye: s.eye, eye2: s.eye2, brow: mixHex(s.grey > 0.6 ? s.hair.color : s.baseHair, 0x2a1d1c, s.grey > 0.6 ? 0.25 : 0.35), E: { ...F.eye, gap: min(F.eye.gap, room - 15) }, B: F.brow, M: F.mouth, room, blush: F.blush, cleft: F.cleft, lash: !s.sex && s.age > 3, freckles: s.genes.freck > 0.66 && s.genes.tone < 0.55 ? 1 + floor(N2(130) * 3) : 0, stubble: s.beard === 'stubble' ? s.hair.color : null,
+    lips: s.lips ?? (fem ? mixHex(s.skin, [0xb23a48, 0xc9574f, 0x9c3350, 0xb5604a, 0x8a3a3a][floor(N2(131) * 5)], [0.62, 0.45, 0.3, 0.55][floor(N2(132) * 4)]) : null), age: old, clown: s.clown, vit: s.vitiligo, braces: s.braces, mole: s.mole, scar: s.scar, spots: s.age > 72 && s.genes.freck > 0.4 }; fp.id = JSON.stringify(fp, (k, v) => typeof v === 'number' && v % 1 ? +v.toFixed(2) : v);
   let cE = '', cB = false, cM = 0, cT = false;
   const setFace = (expr, blink, mouth, tears) => { if (expr === cE && blink === cB && mouth === cM && tears === cT) return; cE = expr; cB = blink; cM = mouth; cT = tears; const id = `${expr}|${blink}|${mouth}|${tears}`; let f = held.get(id); if (!f) { f = acquireFace({ ...fp, tears }, expr, blink, mouth); held.set(id, f); } const had = !!faceMat.map; faceMat.map = f.tex; if (!had) faceMat.needsUpdate = true; };
 

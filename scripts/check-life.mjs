@@ -55,7 +55,7 @@ function check(seed, life) {
       if (p.birthDay > d) bad.add(`${e.id} involves an unborn person`);
       if (MOURNING.has(e.id)) { if (!(p.deathDay < d)) bad.add(`${e.id} for somebody who is alive`); continue; }
       if (DEATHS.has(e.id) ? p.deathDay !== d : p.deathDay <= d) bad.add(`${e.id} involves a dead person or the wrong day`);
-      if (BIRTHS.has(e.id) && p.birthDay !== d) bad.add(`${e.id} is not on the birth day`);
+      if (e.adopted ? p.metOnDay !== d || p.birthDay >= d || p.birthDay < d - 7.1 * 365.25 : BIRTHS.has(e.id) && p.birthDay !== d) bad.add(`${e.id} is not on the birth day`);
       if (p.metOnDay > d) bad.add(`${e.id} involves someone not met yet`);
       if (p.lostOnDay < d && !p.spans) bad.add(`${e.id} involves someone long gone`);
       if (p.spans && !p.spans.some(([a, b]) => a <= d && (b === null || b >= d))) bad.add(`${e.id} involves a friend who is gone`);

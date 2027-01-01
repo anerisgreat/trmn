@@ -7,6 +7,7 @@ import { TABS, RENDER } from './panels.js';
 import { initTalk } from './talk.js';
 import { starNow, channelAt, slotNow, channelNo } from './live.js';
 import { makeCaptions } from './captions.js';
+import { origin } from '../render/town.js';
 import { makeBroadcast } from './broadcast.js';
 import { begun, latest } from '../seasons.js';
 import { makeAudio } from './audio.js';
@@ -47,12 +48,16 @@ function roll() {
     if (a.role === 'crew') continue; const p = a.id && life.people.get(a.id), role = String(a.role || '').replace(/_\d+$/, ''), side = role.match(/^(maternal|paternal)_/)?.[1], bare = role.replace(/^(maternal|paternal)_/, ''), n = p?.birthDay != null ? Math.floor((day - p.birthDay) / 365.25) : null;
     const word = a.role === 'star' ? 'the star' : a.pet ? p?.species || 'pet' : KIN[bare]?.[+!!(p ? p.sex : a.male)] ?? bare.replace(/_/g, ' '), met = /^(friend|coworker|partner|spouse)$/.test(bare) ? p?.marriedOnDay != null && p.marriedOnDay <= day ? ['married', p.marriedOnDay] : p?.metOnDay != null ? ['since', p.metOnDay] : null : null, yrs = met ? Math.floor((day - met[1]) / 365.25) : 0;
     const line = a.role === 'star' ? `${ageAt(day)}, the star` : [n != null && !a.pet ? (n < 1 ? 'baby' : n) : '', `${p ? (a.pet ? 'the ' : his + ' ') : ''}${word}${side ? `, ${side === 'maternal' ? 'mother' : 'father'}'s side` : ''}`, met && yrs >= 1 ? `${met[0] === 'married' ? 'married' : 'for'} ${yrs} year${yrs > 1 ? 's' : ''}` : ''].filter(x => x !== '').join(', ');
-    const key = a.name ? a.id || a.name : word; if (seen.has(key)) seen.get(key).n++; else seen.set(key, { name: a.role === 'star' ? first : p && !a.pet ? String(p.name?.first ? `${p.name.first} ${p.name.last ?? ''}` : p.name) : a.name || '', line, n: 1 });
+    // The background: what they do here, and whether we have seen them before.
+    const met2 = a.since != null ? Math.floor((day - a.since) / 365.25) : 0, his2 = his, where = p && /^friend/.test(p.role) && a.kind == null && life.people.get(p.id).metOnDay > 1000 ? { school: 'from school', university: 'from university', work: 'from work' }[origin(life, p)] : '';
+    const sort = { staff: `${word}${i.place && !/^(nurse|doctor|police|firefighter|paramedic)$/.test(role) ? ` at ${i.place}` : ''}${met2 >= 1 ? `, for ${met2} year${met2 > 1 ? 's' : ''}` : ''}`, colleague: `${his2} colleague`, boss: `${his2} boss`, classmate: A(day) < 19 ? 'classmate' : 'fellow student', regular: 'often here', passer: 'lives in town', stranger: /^(adult|elder|teen)$/.test(role) ? 'passer-by' : word, 'old friend': `once ${his2} friend`, 'old colleague': `once ${his2} colleague`, ex: `${his2} ex` }[a.kind];
+    if (sort) { const k = a.full + sort; seen.set(k, { name: a.full, line: [Math.floor(a.age ?? 0), sort].join(', '), n: 1, extra: !/^(colleague|boss|classmate)/.test(a.kind) }); continue; }
+    const key = a.name ? a.id || a.name : word; if (seen.has(key)) seen.get(key).n++; else seen.set(key, { name: a.role === 'star' ? first : p && !a.pet ? String(p.name?.first ? `${p.name.first} ${p.name.last ?? ''}` : p.name) : a.name || '', line: where ? `${line}, ${where}` : line, n: 1 });
   }
-  const list = [...seen.values()], known = list.filter(x => x.name), rest = list.filter(x => !x.name);
-  el.innerHTML = `<h2>In this scene</h2><ul>${known.map(x => `<li><b>${esc(x.name.trim())}</b><span>${esc(x.line)}</span></li>`).join('')}</ul>${rest.length ? `<p>Extras: ${esc(rest.map(x => x.n > 1 ? `${x.line} ×${x.n}` : x.line).join(', '))}</p>` : ''}`;
+  const list = [...seen.values()], known = list.filter(x => x.name && !x.extra), around = list.filter(x => x.name && x.extra), rest = list.filter(x => !x.name), li = x => `<li><b>${esc(x.name.trim())}</b><span>${esc(x.line)}</span></li>`;
+  el.innerHTML = `<h2>In this scene</h2><ul>${known.map(li).join('')}</ul>${around.length ? `<h2>Around them</h2><ul>${around.map(li).join('')}</ul>` : ''}${rest.length ? `<p>Extras: ${esc(rest.map(x => x.n > 1 ? `${x.line} ×${x.n}` : x.line).join(', '))}</p>` : ''}`;
 }
-const KIN = { mother: ['mother', 'mother'], father: ['father', 'father'], child: ['daughter', 'son'], sibling: ['sister', 'brother'], grandchild: ['granddaughter', 'grandson'], great_grandchild: ['great-granddaughter', 'great-grandson'], spouse: ['wife', 'husband'], partner: ['girlfriend', 'boyfriend'], coworker: ['colleague', 'colleague'], adult: ['passer-by', 'passer-by'], elder: ['older passer-by', 'older passer-by'], teen: ['teenager', 'teenager'], child_extra: ['child', 'child'] };
+const A = day => day / 365.25, KIN = { mother: ['mother', 'mother'], father: ['father', 'father'], child: ['daughter', 'son'], sibling: ['sister', 'brother'], grandchild: ['granddaughter', 'grandson'], great_grandchild: ['great-granddaughter', 'great-grandson'], spouse: ['wife', 'husband'], partner: ['girlfriend', 'boyfriend'], coworker: ['colleague', 'colleague'], adult: ['passer-by', 'passer-by'], elder: ['older passer-by', 'older passer-by'], teen: ['teenager', 'teenager'], child_extra: ['child', 'child'] };
 director.onSnow = v => audio.snow(v); addEventListener('visibilitychange', () => audio.snow(0));
 const captions = makeCaptions({ el: $('captions'), audio, store, onChange: on => $('cc').setAttribute('aria-pressed', on) }); $('cc').setAttribute('aria-pressed', captions.on);
 function sceneSound(i) { if (!life) return; roll(); {
@@ -71,7 +76,7 @@ function subtitles() {
   if (!s.talks) return captions.scene(b || /^(final_|funeral)/.test(d.sceneId) ? null : { ...d, b: null, whoB: null, relation: '' });
   if (!b?.c.who || b.c.who.age < 2) return captions.scene(null);
   const role = String(b.role || 'adult').replace(/_\d+$/, '').replace(/^(ma|pa)ternal_/, ''), rel = RELATION[role]?.[+!!b.c.who.male], kid = b.c.who.age < 14;
-  captions.scene({ ...d, b: b.name || `the ${/^(adult|elder|teen|child)$/.test(role) ? (kid ? (b.c.who.male ? 'boy' : 'girl') : b.c.who.male ? 'man' : 'woman') : role.replace(/_/g, ' ')}`, relation: b.name && rel ? rel : '', whoB: b.c.who });
+  captions.scene({ ...d, b: b.name || `the ${/^(adult|elder|teen|child)$/.test(role) ? (kid ? (b.c.who.male ? 'boy' : 'girl') : b.c.who.male ? 'man' : 'woman') : role.replace(/_/g, ' ')}`, relation: b.kind ? { colleague: 'friend from work', classmate: 'friend from school', boss: 'boss', 'old friend': 'friend', 'old colleague': 'friend' }[b.kind] || '' : b.name && rel ? rel : '', whoB: b.c.who });
 }
 
 function air(p, instant) {

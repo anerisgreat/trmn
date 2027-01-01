@@ -629,6 +629,17 @@ export const SCENES = {
   lift_stuck:           s('Between three and four', 'lift',               3, 1, 5, 'talk', ['extra:office_worker', 'extra:elder', 'extra:delivery_rider']),
   adoption_wait:        s('Two chairs and a closed door', 'office/conference', 2, 1, 4, 'sit', ['spouse', 'extra:executive']),
   adoption_meet:        s('This is them',           'community_hall',     3, 1, 5, 'hold_baby', ['spouse', 'extra:executive']),
+  adoption_hello:       s('Somebody behind a chair leg', 'community_hall', 3, 1, 5, 'talk', ['child', 'spouse', 'extra:executive']),
+  adoption_room:        s('Which one is my bed?', 'home/children_room', 3, 2, 6, 'talk', ['child']),
+  adoption_plate:       s('What do you like to eat?', 'home/kitchen', 3, 2, 5, 'cook', ['child', 'spouse']),
+  adoption_walk:        s('The long way round the block', 'neighborhood', 3, 2, 6, 'walk', ['child', 'spouse']),
+  adoption_story:       s('The same story, a third time', 'home/children_room', 3, 2, 5, 'sit_read', ['child']),
+  adoption_door:        s('The door stays open a little', 'home/children_room', 2, 1, 4, 'sit', ['child']),
+  adoption_drawing:     s('Everybody has too many arms', 'home/living_room', 3, 2, 5, 'sit_write', ['child']),
+  adoption_suitcase:    s('One small suitcase',     'home/children_room', 3, 2, 5, 'think', ['child']),
+  adoption_neighbours:  s('The whole street happens to walk past', 'neighborhood', 2, 1, 4, 'wave', ['child', 'spouse', 'extra:elder']),
+  adoption_hide:        s('Ten, nine, eight',       'home/living_room',  3, 2, 5, 'cheer', ['child']),
+  adoption_bath:        s('The ducks are introduced', 'home/bathroom',   2, 1, 4, 'talk', ['child']),
   adoption_home:        s('Three coats on the hook', 'home/living_room',  5, 2, 8, 'hug', ['child', 'spouse']),
   ambulance_ride:       s('Stay with me',           'ambulance',          1, 1, 2, 'lie', ['extra:paramedic', 'extra:paramedic']),
   storm_radio:          s('They say it will be a big one', 'home/kitchen', 1, 1, 2, 'think', ['spouse']),
@@ -1574,6 +1585,7 @@ export const SCENES = {
 const ev = (scenes, opts) => ({ s: scenes.split(' '), ...opts });
 const kid = c => 'bdkt'.includes(c.g);
 
+const ADOPTED = e => ev(`adoption_wait@14:2 ${e.arrived < 1.2 ? 'adoption_meet' : 'adoption_hello'}@17:3 adoption_home@24:7`, { free: 1, after: 'home' });
 export const EVENT_STAGING = {
   birth:                  ev('birth_delivery@2:10 newborn_hold@13:5', { free: 1 }),
   first_word:             ev('first_word@9:2', { free: 1 }),
@@ -1618,9 +1630,9 @@ export const EVENT_STAGING = {
   divorce:                ev('parting_talk@14:4 parting_packing@18:4 parting_door@22:1 divorce_empty_room@44:5', { free: 1 }),
   partner_death:          ev('partner_bedside@10:10 tell_family@24:3 empty_side_of_bed@54:4', { free: 1 }),
   // The mother stays the night; the father goes home to an unusually quiet evening.
-  first_child:            (c, e) => e?.adopted ? ev('adoption_wait@14:2 adoption_meet@17:3 adoption_home@24:7', { free: 1, after: 'home' }) : c.traits?.sex === 0 ? ev('childbirth@14:12 child_first_hold@27:6', { free: 1, after: 'maternity' })
+  first_child:            (c, e) => e?.adopted ? ADOPTED(e) : c.traits?.sex === 0 ? ev('childbirth@14:12 child_first_hold@27:6', { free: 1, after: 'maternity' })
                                                    : ev('child_delivery@14:12 child_first_hold@27:6', { free: 1, after: 'home' }),
-  subsequent_child:       (c, e) => e?.adopted ? ev('adoption_wait@14:2 adoption_meet@17:3 adoption_home@24:7', { free: 1, after: 'home' }) : c.traits?.sex === 0 ? ev('childbirth@18:9 child_first_hold@28:5', { free: 1, after: 'maternity' })
+  subsequent_child:       (c, e) => e?.adopted ? ADOPTED(e) : c.traits?.sex === 0 ? ev('childbirth@18:9 child_first_hold@28:5', { free: 1, after: 'maternity' })
                                                    : ev('child_delivery@18:9 child_first_hold@28:5', { free: 1, after: 'home' }),
   pregnancy_loss:         ev('pregnancy_loss@18:6', { free: 1, after: 'quiet' }),
   child_graduates:        ev('child_graduates@20:6', { free: 1 }),
@@ -2411,7 +2423,9 @@ const kinOf = e => (/^(child|parent|sibling|grandparent|grandchild)/.exec(e.pers
 const HURT = { today: 'hospital', ward: 3, rest: 7, off: 14, stay: 9, fade: 20, pool: 'recover' };
 const WORRIED = { today: 'worry', off: 2, stay: 2, fade: 14, pool: 'worry' };
 const PARTED = c => c.livedTogether ? { today: 'split', off: 1, stay: 3, fade: 25, pool: 'split' } : { today: 'quiet', stay: 1, fade: 7, pool: 'quiet' };
-const BORN = c => ({ off: c.traits?.sex === 0 ? 30 : 12, stay: 6, fade: 25, pool: 'arrival' });
+const ADOPTION = [['adoption_suitcase', 6, 'map', '*'], ['adoption_room', 6, 'map', '*'], ['adoption_plate', 8, '*', '*'], ['adoption_walk', 8, 'map', '*'], ['adoption_drawing', 8, 'ape', '*'], ['adoption_neighbours', 5, 'map', '*'], ['adoption_hide', 8, 'ape', '*'], ['adoption_bath', 7, 'e', '*'], ['adoption_story', 9, 'en', '*'], ['adoption_door', 6, 'n', '*'], ['call_family', 4, '*', '*'], ...HOME];
+POOLS.adoption = ADOPTION;
+const BORN = (c, e) => e?.adopted ? { off: 20, stay: 6, fade: 25, pool: e.arrived < 1.2 ? 'arrival' : 'adoption' } : ({ off: c.traits?.sex === 0 ? 30 : 12, stay: 6, fade: 25, pool: 'arrival' });
 
 export const AFTERMATH = {
   partner_death:       { today: 'grief', off: 14, stay: 6, fade: 30, pool: 'grief' },          // funerals are events of their own (THEN in life.js)
@@ -2502,7 +2516,8 @@ const TENSE_DAYS = 35;
 const LOVING = new Set(('wake_up_together breakfast_couple cook_together watch_tv_together romantic_evening evening_walk_couple slow_dance reading_side_by_side sofa_wine restaurant_date cinema_date dating_dinner '
   + 'river_feet spring_blossom summer_late_light rain_umbrella_two couple_how_was_it couple_dishes couple_in_the_way couple_nothing couple_salt couple_toothbrushes couple_credits couple_nowhere couple_note').split(' '));
 // While a mother is still in hospital, the father is at home without her.
-const mateAway = c => c.father && (c.ids.has('first_child') || c.ids.has('subsequent_child') ? c.used.has('child_delivery') : c.newArrival && !c.used.has('bring_baby_home'));
+const bornToday = c => (c.events || []).some(e => /^(first|subsequent)_child$/.test(e.id) && !e.adopted);
+const mateAway = c => c.father && (bornToday(c) ? c.used.has('child_delivery') : c.newArrival && !c.used.has('bring_baby_home'));
 const NEWBORN_CARE = /^parent_(feed|rock|shoulder|stroller)/;
 const ALONE = { sleep_together: 'sleep', dinner_couple: 'eat_dinner_alone', cook_together: 'cook_dinner', wake_up_together: 'wake_up', breakfast_couple: 'eat_breakfast_alone' };
 const good = c => c.couple && !c.tense, tense = c => c.tense > 0;
@@ -2621,7 +2636,7 @@ function context(today, traits, events, day, seed, people, life) {
           : t.retired || age >= 68 ? 'e' : 'a';
   t.housing ??= age < 18 ? 0 : t.inCollege ? 1 : t.wealthLevel > 60 ? 4 : t.wealthLevel > 30 ? 3 : 2;
 
-  const c = { t, traits, day, age, seed, cal, weather, ids, g, rng: makeRng(seed, 50000 + day), used: new Map(), last: null, skies: [],
+  const c = { t, traits, day, age, seed, cal, weather, ids, events, g, rng: makeRng(seed, 50000 + day), used: new Map(), last: null, skies: [],
     rows: new Map(), gBit: bits(g, 'bdktae') };
   c.wet      = weather === 'rain' || weather === 'snow';
   c.dorm     = t.housing === 1;
@@ -3003,7 +3018,7 @@ function planDay(c, staging) {
     if (c.homePool === 'dorm' || c.care) return null;
     const p = 0.03 + (t.stress > 65 ? 0.12 : 0) + (c.sad ? 0.15 : 0) + (elder ? 0.05 : 0);
     const r = c.rng(), at = Math.min(88, bed + between(c, 6, 18));
-    if (c.kidBaby && r < 0.7 && !(c.father && (c.ids.has('first_child') || c.ids.has('subsequent_child')))) return [[night, at], ['night_with_baby', at + 2], [night, SLOTS]];
+    if (c.kidBaby && r < 0.7 && !(c.father && bornToday(c))) return [[night, at], ['night_with_baby', at + 2], [night, SLOTS]];
     if (r < p) return [[night, at], ['insomnia_awake', at + between(c, 2, 4)], [night, SLOTS]];
     return r < p * 2 && c.sad ? [['sleep_fitfully', SLOTS]] : null;
   };

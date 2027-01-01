@@ -209,6 +209,7 @@ const CAREERS = [null,
 /** Every job title by category (index as in JOB_CATEGORIES): [{ title, work, tier }]. */
 export const JOB_TITLES = CAREERS.map(c => (c || []).flatMap(j => j.titles.map((title, i) => ({ title, work: j.work, tier: i + 1 }))));
 
+export const NAMES = { FEMALE, MALE, LAST };
 class PersonName {
   constructor(first, last) { this.first = first; this.last = last; }
   toString() { return this.last ? `${this.first} ${this.last}` : this.first; }
@@ -1818,26 +1819,28 @@ class Life {
   haveChild() {
     const s = this.s, day = this.d, n = s.numBorn;
     const last = n > 0 ? this.people.get('child_0').name.last : s.sex || !s.married ? this.name.last : s.partner.name.last;
-    const p = this.person(`child_${n}`, SALT.child + n, { birthDay: day, last, aliveOn: day });
+    // Two of the same sex, too old to carry one, or a man on his own: the child comes to them. It was born before, somewhere else.
+    const adopted = s.partner ? s.partner.sex === s.sex || motherAge(s) > 42 : s.sex === 1 || s.y > 42, a = makeNpcRng(this.seed ^ 0x5ad09e7 ^ n * 7919), born = adopted ? day - Math.round((0.3 + a() ** 1.5 * 6.7) * YEAR) : day;
+    const p = this.person(`child_${n}`, SALT.child + n, { birthDay: born, last, aliveOn: day });
+    if (adopted) { p.adopted = true; p.metOnDay = day; const l = this.eventLog.get(day).at(-1); l.adopted = true; l.arrived = +((day - born) / YEAR).toFixed(1); }
     p.parentId = p.otherParentId = s.partnerId;   // the other parent, under their id at the time
     s.numBorn++; s.numChildren++; s.lastBirth = day;
     this.tag(p.id);
     this.kidList.push(p);
     const r = makeNpcRng(p.seed ^ 0x2545f491), alive = fn => () => { if (p.deathDay > this.d) fn(); };
+    const at = (d, fn) => { if (d > day) this.at(d, fn); };      // what an adopted child did before, nobody here saw
     const q = makeNpcRng(p.seed ^ 0x3c6ef372);
-    if (q() < 0.8) this.at(day + (0.95 + q() * 0.4) * YEAR, alive(() => this.log('child_first_steps', p.id)));
-    if (q() < 0.55) this.at(day + (4.8 + q() * 3) * YEAR, alive(() => { if (s.y < 62) this.log('child_learns_bike', p.id); }));
-    // Two of the same sex, or too old to carry one: the child comes to them.
-    if (s.partner && (s.partner.sex === s.sex || motherAge(s) > 42)) { const l = this.eventLog.get(day); l[l.length - 1].adopted = p.adopted = true; }
-    if (r() < 0.94) this.at(day + 18.1 * YEAR, alive(() => this.log('child_graduates', p.id)));
-    this.at(day + (18.4 + r() * r() * 11) * YEAR, alive(() => { p.leftHomeOnDay = this.d; this.log('child_leaves_home', p.id); }));
-    this.at(day + 6.2 * YEAR, alive(() => { if (s.housing !== 5) this.log('child_first_day_school', p.id); }));
+    if (q() < 0.8) at(born + (0.95 + q() * 0.4) * YEAR, alive(() => this.log('child_first_steps', p.id)));
+    if (q() < 0.55) at(born + (4.8 + q() * 3) * YEAR, alive(() => { if (s.y < 62) this.log('child_learns_bike', p.id); }));
+    if (r() < 0.94) at(born + 18.1 * YEAR, alive(() => this.log('child_graduates', p.id)));
+    at(born + (18.4 + r() * r() * 11) * YEAR, alive(() => { p.leftHomeOnDay = this.d; this.log('child_leaves_home', p.id); }));
+    at(born + 6.2 * YEAR, alive(() => { if (s.housing !== 5) this.log('child_first_day_school', p.id); }));
     const wed = r(), wedAge = 23 + (r() + r()) * 8;
-    if (wed < 0.62) this.at(day + wedAge * YEAR, alive(() => { p.weddingDay = this.d; this.log('child_wedding', p.id); }));
+    if (wed < 0.62) at(born + wedAge * YEAR, alive(() => { p.weddingDay = this.d; this.log('child_wedding', p.id); }));
     const kids = [0, 0, 0, 1, 1, 2, 2, 2, 3, 3][Math.floor(r() * 10)];
     let age = 23 + r() * 13;
     for (let i = 0; i < kids; i++, age += 1.8 + r() * 2.5) {
-      this.at(day + age * YEAR, alive(() => {
+      at(born + age * YEAR, alive(() => {
         const g = this.person(`grandchild_${s.nextGrandchild}`, SALT.grandchild + s.nextGrandchild++, { birthDay: this.d, last: p.name.last, aliveOn: this.d });
         g.parentId = p.id;
         this.grandList.push(g);

@@ -105,8 +105,8 @@ export function biography(life, day, H) {
   }
   // 5. The children
   if (f.children.length) {
-    const c = f.children, e0 = ev.find(e => e.day <= day && /^(first|subsequent)_child$/.test(e.id)), d = Math.max(0, e0?.day ?? c[0].birthDay), gone = c.filter(past), adopted = ev.filter(e => e.day <= day && e.e.adopted).length;
-    out.push({ day: d, tone: 2, tab: `Age ${age(d)}`, title: c.length === 1 ? `${first(c[0])} arrives` : `The first of ${n2w(c.length)}: ${first(c[0])}`, small: H.dateOf(life, d).date, entry: at(d, e0?.id || 'first_child'), bio: 'children', ids: ['first_child', 'subsequent_child'], lines: [[0, `${name} became a parent at ${age(d)}. ${c.length === 1 ? `One child, ${first(c[0])}` : `${cap(n2w(c.length))} children in the end: ${and(c.slice(0, 6).map(first))}`}.`.replace('in the end: ', day < 45 * YEAR ? 'so far: ' : 'in all: ')],
+    const c = f.children, e0 = ev.find(e => e.day <= day && /^(first|subsequent)_child$/.test(e.id)), d = Math.max(0, e0?.day ?? c[0].birthDay), lead = life.people.get(e0?.e.personId) || c[0], gone = c.filter(past), adopted = ev.filter(e => e.day <= day && e.e.adopted).length;
+    out.push({ day: d, tone: 2, tab: `Age ${age(d)}`, title: c.length === 1 ? `${first(lead)} arrives` : `The first of ${n2w(c.length)}: ${first(lead)}`, small: H.dateOf(life, d).date, entry: at(d, e0?.id || 'first_child'), bio: 'children', ids: ['first_child', 'subsequent_child'], lines: [[0, `${name} became a parent at ${age(d)}. ${c.length === 1 ? `One child, ${first(c[0])}` : `${cap(n2w(c.length))} children in the end: ${and(c.slice(0, 6).map(first))}`}.`.replace('in the end: ', day < 45 * YEAR ? 'so far: ' : 'in all: ')],
       [1, gone.length ? `${and(gone.map(first))} died before ${f.him}. We do not joke about that.` : adopted ? `${adopted === c.length ? (c.length === 1 ? 'Adopted' : 'All adopted') : `${cap(n2w(adopted))} of them adopted`}. The whole crew signed the card.` : one('children')]] });
   }
   // 6. What they did with the time in between: the rarest of it, with the rest in one breath
@@ -152,7 +152,7 @@ export function highlights(life, days, n, H, skip = []) {
   const near = to - from > 3000 ? (to - from) / 14 : 0;
   while (out.length < n && evs.length) {
     let k = 0, top = -1e9; evs.forEach(({ e, w }, i) => { const v = w - (near ? out.filter(x => Math.abs(x.day - e.day) < near).length * 3 : 0); if (v > top) { top = v; k = i; } });
-    const [{ e }] = evs.splice(k, 1); if (ids.has(e.id) || days.length > 1 && out.some(x => x.day === e.day)) continue; const s = H.sceneOfEvent(life, e.day, e.id); if (!s || taken.scenes.has(s.sceneId)) continue; ids.add(e.id); add(e.day, s, { tone: e.tone, text: e.headline || e.name, id: e.id }); }
+    const [{ e }] = evs.splice(k, 1); if (ids.has(e.id) || days.length > 1 && out.some(x => x.day === e.day)) continue; const s = H.sceneOfEvent(life, e.day, e.id); if (!s || taken.scenes.has(s.sceneId)) continue; ids.add(e.id); add(e.day, s, { tone: e.tone, text: e.headline || e.name, id: e.id, about: e.e?.adopted ? 'adoption' : e.id }); }
   if (out.length < n) {
     // Ordinary days, spread over the stretch; more of them than are needed, so that there is something to choose from.
     const free = days.filter(d => d < life.deathDay), want = Math.min(free.length, Math.max(8, (n - out.length) * 4)), look = Array.from({ length: want }, (_, i) => free[Math.floor((i + 0.5) * free.length / want)]), plan = new Map(look.map(d => [d, H.scheduleFor(life, d)])), usual = new Map();

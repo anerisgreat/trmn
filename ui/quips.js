@@ -390,6 +390,15 @@ export const BIO = {
 
 /** What fits the moment itself. The first word is what has to match: event id, scene id or location. `min`: the mood has to be at least that. */
 const ABOUT = [
+  [/^adoption/, 1, `
+    So many forms. And then somebody holds your hand.
+    Hello, you. We kept you a hook.
+    One small suitcase. It took all day to unpack.
+    They asked three times if this was the right house. It was.
+    Nobody is born into this show on page one. Some come in later, and steal it.
+    We had the coat hook ready for a year. | You checked it every day. | Twice.
+    The door stayed open a little that night. Everybody slept better.
+    I had a speech. Then I saw the shoes by the door.`],
   [/^birth$|birth_delivery|newborn|sibling_born|first_child|subsequent_child|grandchild_born|niece_nephew|child_delivery/, 1, `
     Hello, you. | It cannot talk yet, Gus. | I can wait.
     Ten fingers. Ten toes. I counted along.
@@ -919,7 +928,7 @@ export function makeHosts(r, name) {
     about(x, k) {
       const mood = Math.max(-2, Math.min(2, x.tone || 0)), keys = [x.id, x.entry.sceneId, x.entry.location].filter(Boolean); if (keys.some(s => GRAVE.test(s))) return cast(draw(MOOD.grave), k);
       // the event itself knows best, then the scene, then the place; a sad day takes only lines written for sad days
-      const fits = s => TOPICS.filter(t => t.re.test(s) && t.min <= mood && (mood > -1 || t.min < 0)), topic = (x.id ? [x.id] : keys).map(fits).find(l => l.length), p = r();
+      const fits = s => TOPICS.filter(t => t.re.test(s) && t.min <= mood && (mood > -1 || t.min < 0)), topic = (x.id ? [x.about || x.id] : keys).map(fits).find(l => l.length), p = r();
       return cast(draw(topic && p < 0.7 ? topic[(r() * topic.length) | 0].lines : MOOD[x.plain ? 'plain' : mood]), k);
     },
   };

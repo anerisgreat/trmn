@@ -8,6 +8,7 @@ import { makeRng, getDay, peopleOn, HOBBIES } from '../life.js';
 import { generateLocationProps } from '../locations.js';
 import * as World from '../world.js';
 import { mealFor } from '../food.js';
+import { whoIs } from './town.js';
 import { vehiclesOn, homeOn, placeFor, keepsakesOn } from '../belongings.js';
 import { makeSky, skyColorAt, lightAt } from './sky.js';
 import { makePost } from './post.js';
@@ -84,7 +85,7 @@ function resolveToken(token, life, day, rng, used, home = false) {
     case 'grandchild': return take(now.grandchildren);
     case 'friend': return near(now.friends, 1);
     case 'friends': return near(now.friends, 3);
-    case 'coworker': return take(now.coworkers);
+    case 'coworker': return take(now.coworkers.filter(p => ageOn(p, day) < 67));      // a colleague who has retired leaves the chair to somebody from the town
     case 'pet': return free([now.pet]);
   }
   return [];
@@ -337,11 +338,14 @@ export class Director {
     me.setExpression(tone <= -2 ? 'sad' : tone >= 2 ? 'happy' : { cry: 'sad', sleep: 'sleepy', sick: 'sick', cheer: 'happy', dance: 'happy', hug: 'love' }[wanted] || (s.sick ? 'sick' : (s.happiness ?? 55) > 68 ? 'happy' : (s.happiness ?? 55) < 25 ? 'sad' : 'neutral'));
 
     // Living people first, then stand-ins and the extras that the place needs.
-    const used = new Set(), cast = [];
+    const used = new Set(), cast = [], luck = makeRng(life.masterSeed ^ 0x70776e, day * 97 + (entry.slot ?? slot));
+    const folk = (role, more) => safe(() => whoIs(life, day, { role, location: entry.location, place: ctx.place?.name, scene: script, used, rng: luck, ...more }), null);
+    const dressed = (role, w) => w?.real ? CH.specForPerson(w.real, day, wear) : CH.specForExtra(role, extraRng, wear, w && { seed: w.person.seed, sex: w.person.sex, age: ageOn(w.person, day) });
+    const card = w => w ? { id: w.real?.id, name: ['stranger', 'passer', 'staff'].includes(w.kind) ? null : w.person.name.first, full: `${w.person.name.first} ${w.person.name.last ?? ''}`.trim(), kind: w.kind, since: w.since } : { name: null };      // strangers are not spoken of by name, but the cast list knows it
     if (meet) {                              // the baby of the day with its own parents, not any child and grandchild
       const id = (life.eventLog.get(day) || []).find(e => e.id === 'grandchild_born')?.personId, all = peopleOn(life, day), baby = life.people.get(id) || [...all.grandchildren].sort((a, b) => b.birthDay - a.birthDay)[0];
       const kid = all.children.find(p => p.id === baby?.parentId) || [...all.children].sort((a, b) => a.birthDay - b.birthDay)[0], male = kid && CH.specForPerson(kid, day, wear).sex;
-      if (!kid || male) { let sp; do sp = CH.specForExtra('adult', extraRng, wear); while (sp.sex); cast.push({ extra: 'adult', spec: sp }); }
+      if (!kid || male) { let sp; do sp = CH.specForExtra('adult', extraRng, wear); while (sp.sex); const w = folk('adult', { sex: 0 }); cast.push({ extra: 'adult', who: w, spec: w ? null : sp }); }
       if (kid) cast.push({ person: kid }); if (baby) cast.push({ person: baby }); tokens.length = 0;
     }
     if (vigil) {
@@ -404,22 +408,22 @@ export class Director {
       const age = p ? ageOn(p, day) : 30;
       // a baby cannot hold a stool; give it a standing mark if there is one left
       if (age < 1.5 && !inCar) { const j = others.findIndex((o, k) => k >= i && kind(o) === 'stand'); if (j > i) [others[i], others[j]] = [others[j], others[i]]; }
-      const mark = others[i], c = build(() => p ? actor(CH.specForPerson(p, m.onDay ?? day, wear))
-        : actor(m.spec || CH.specForExtra(m.extra, extraRng, wear)), p?.id || m.extra);
+      const mark = others[i], w = p || m.spec ? null : m.who || folk(m.extra), c = build(() => p ? actor(CH.specForPerson(p, m.onDay ?? day, wear))
+        : actor(m.spec || dressed(m.extra, w)), p?.id || m.extra);
       if (inCar) buckle(mark, p ? age : m.extra === 'child' ? 8 : 30);
       const pose = st.loc === 'show/portrait' ? (kind(mark) === 'sit' ? 'sit' : age < 1 ? 'crawl' : 'idle') : inCar ? (mark === wheel ? 'sit_drive' : 'sit') : age < 1 ? 'crawl' : companionPose(mark, wanted, i, rng, tone, (ctx.hour < 7 || ctx.hour >= 23) && !/hug|talk/.test(wanted) && age >= 1);
-      const a = add(c, mark, pose, { extra: !p, adult: age >= 18 && m.extra !== 'child' && m.extra !== 'teen', id: p?.id, name: p ? (p.name?.first || p.name) : null, role: p?.role || m.extra });
+      const a = add(c, mark, pose, { extra: !p, adult: age >= 18 && m.extra !== 'child' && m.extra !== 'teen', role: p?.role || m.extra, ...(p ? { id: p.id, name: p.name?.first || p.name } : card(w)) });
       if (tone < 0) c.setExpression('sad'); else if (tone > 0 || ['cheer', 'dance'].includes(wanted)) c.setExpression('happy');
       if (i === 0) st.partner = a;
       i++;
     }
     for (const [j, mark] of stage.entries()) {
-      const dj = j === 1 && entry.cast?.includes('extra:dj'), c = build(() => actor(CH.specForExtra(dj ? 'dj' : 'musician', extraRng, wear)), 'band');
-      add(c, mark, dj ? 'dance' : 'guitar', { extra: true, name: null, role: dj ? 'dj' : 'musician' }); c.setExpression('happy');
+      const dj = j === 1 && entry.cast?.includes('extra:dj'), role = dj ? 'dj' : 'musician', w = folk(role), c = build(() => actor(dressed(role, w)), 'band');
+      add(c, mark, dj ? 'dance' : 'guitar', { extra: true, ...card(w), role }); c.setExpression('happy');
     }
     for (const [j, p] of posts.entries()) {
-      yield; const c = build(() => actor(CH.specForExtra(p.role, extraRng, wear)), p.role), sit = kind(p.mark) === 'sit';
-      const a = add(c, p.mark, p.role === 'dj' ? 'dance' : sit ? 'sit_write' : p.role === 'dancer' ? companionPose(p.mark, wanted, 0, rng, tone) : j ? 'idle' : 'talk', { extra: true, adult: true, name: null, role: p.role });
+      yield; const w = folk(p.role, { post: j }), c = build(() => actor(dressed(p.role, w)), p.role), sit = kind(p.mark) === 'sit';
+      const a = add(c, p.mark, p.role === 'dj' ? 'dance' : sit ? 'sit_write' : p.role === 'dancer' ? companionPose(p.mark, wanted, 0, rng, tone) : j ? 'idle' : 'talk', { extra: true, adult: true, ...card(w), role: p.role });
       if (!st.partner && wanted === 'talk') st.partner = a;
     }
     // The star is the baby: the first grown-up takes its place and holds it, unless it lies in a cot or plays on the floor.
@@ -686,7 +690,7 @@ export class Director {
   info() {
     const s = this.stageNow, m = this.renderer.info;
     return { location: s?.entry.location, set: s?.loc, sceneId: s?.entry.sceneId, day: s?.day, slot: s?.slot, hour: s?.ctx.hour, clock: s?.ctx.clock, weather: s?.ctx.weather, storm: s?.ctx.storm, wind: s?.ctx.wind, temp: s?.ctx.temp, place: s?.ctx.place?.name, meal: s?.ctx.meal, season: s?.ctx.season, night: s?.ctx.night, indoor: !!s?.set.indoor,
-      camera: s?.cams[this.camI]?.name, cameras: s?.cams.map(c => c.name), cast: s?.actors.map(a => ({ role: a.main ? (a.star ? 'star' : 'crew') : a.role || 'pet', name: a.name, pose: a.pose, id: a.id, pet: !!a.pet, age: a.c.who?.age, male: a.c.who?.male })),
+      camera: s?.cams[this.camI]?.name, cameras: s?.cams.map(c => c.name), cast: s?.actors.map(a => ({ role: a.main ? (a.star ? 'star' : 'crew') : a.role || 'pet', name: a.name, full: a.full, kind: a.kind, since: a.since, pose: a.pose, id: a.id, pet: !!a.pet, age: a.c.who?.age, male: a.c.who?.male })),
       memory: { ...m.memory }, programs: m.programs?.length, calls: m.render.calls, triangles: m.render.triangles };
   }
 }
