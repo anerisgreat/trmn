@@ -603,7 +603,7 @@ const BAD = [['Slightly burnt', 0x33241c, 0.55], ['Burnt', 0x231a16, 0.75], ['Ov
 const RAW = ['breakfast', 'snack'];
 /** A dish with somebody's skill behind it. skill null = professionals. */
 function plate(c, d, sitting, r, skill, o = {}) {
-  let quality = skill == null ? 0.55 + r() * 0.35 + (c.wealth > 60 ? 0.08 : 0) : 0.325 + skill / 165 - d.hard * 0.05 + (r() - 0.5) * 0.62, name = d.name, colors = d.colors;
+  let quality = skill == null ? 0.55 + r() * 0.35 + (c.wealth > 60 ? 0.08 : 0) : 0.305 + skill / 165 - d.hard * 0.05 + (r() - 0.5) * 0.62, name = d.name, colors = d.colors;
   if (skill != null && quality < 0.27 && !(d.hard === 0 && RAW.includes(d.cuisine) && !/toast|egg/i.test(name)) && !/,/.test(name)) {
     const [word, ink, amount] = d.cuisine === 'cake' ? pick(r, [BAD[0], BAD[4], BAD[4], BAD[3]]) : d.shape === 'soup' ? pick(r, [BAD[2], BAD[5], BAD[6]]) : /salad|sandwich|slaw/i.test(name) ? BAD[6] : pick(r, BAD.filter(b => b[0] !== 'Collapsed'));
     name = `${word} ${low(name)}`; colors = colors.map(x => mix(x, ink, amount));

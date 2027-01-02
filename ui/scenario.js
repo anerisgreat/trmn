@@ -4,6 +4,8 @@
 // - It keeps to the subject when it is told the subject twice: in a summary with three words to use, and in the story itself.
 // Pure: runs in the page, in a worker and in Node (scripts/check-story.mjs).
 
+import { inTheme } from '../stories.js';
+
 const BOYS = ['Tom', 'Ben', 'Max', 'Jack', 'Sam', 'Tim'], GIRLS = ['Lily', 'Anna', 'Mia', 'Sue', 'Sara', 'Lucy'];
 /** Everybody else from the stories. They are not in this one. */
 const STRANGERS = 'Timmy Benny Billy Bobby Jimmy Johnny Tommy Danny Bob John Joe Jim Mike Peter Paul Mark Fred Leo Jake Charlie Harry Toby Alex Buddy Spot Fluffy Rex Teddy Mary Jane Jenny Jill Amy Emma Ella Ellie Molly Polly Daisy Rose Lila Lola Lisa Betty Kitty Maggie Susie Sally Sarah Annie Lucky Whiskers Mittens Jessica Jen Kate Katie Beth Zoe Emily Sophie Bella Ruby Clara Grace Hannah Olivia Rosie Nancy Brownie Oliver Eli Adam Andy Dave David Nick Pete Roger Steve Will Ted Ron Ken Bill Ray Roy Carl Marcy Mandy Tina Lena Nina Dora Fiona Freddy Jackie Jerry Terry Larry Henry Simon Jose Maria Mr Mrs Miss Ms'.split(' ');
@@ -16,6 +18,11 @@ const placeOf = l => PLACE[l] || (/^(school|university)/.test(l) ? 'at school' :
 
 /** What is going on, from the name of the scene. First match wins: regex ¦ sentence ¦ words to reach for. {a} the star, {b} the other one. */
 const ACT = `
+^relive_ ¦ {a} thought of something that happened a long time ago. ¦ remember, old, miss
+^heirloom_lost ¦ {a} had lost an old thing and looked for it. ¦ lost, find, look
+^heirloom_ ¦ There was a very old thing that belonged to the family. ¦ old, keep, careful
+^money_ ¦ They talked about money. ¦ money, pay, promise
+^(made_up|helped_through|favour_returned) ¦ They were good friends and helped each other. ¦ help, sorry, thank
 ^(sleep|nap)|_nap$ ¦ It was time to sleep. ¦ sleep, bed, dream
 bad_dream ¦ {a} had a bad dream. ¦ dream, scared, dark
 wake_up|insomnia ¦ {a} was in bed and could not sleep. ¦ bed, sleep, morning
@@ -206,6 +213,50 @@ They talked about being kind. ¦ kind, help, people ¦ 6
 They talked about a long walk. ¦ walk, tree, far ¦ 10
 They saw that a lamp in the sky fell down. ¦ light, sky, fall ¦ 18
 They felt that somebody was looking at them. ¦ look, eye, behind ¦ 18`.trim().split('\n').map(r => { const [s, w, n] = r.split(' ¦ '); return { s, words: w.split(', '), from: +n }; });
+/** What a life has left in somebody (MARKS and GRIEF in stories.js). mark ¦ sentence ¦ words ¦ how it is told when it is over */
+export const STAYS = new Map(`
+fear_water ¦ {a} was afraid of deep water. ¦ water, scared, deep ¦ {a} was not afraid of the water any more.
+fear_dogs ¦ {a} was afraid of dogs. ¦ dog, scared, bite ¦ {a} was not afraid of dogs any more.
+fear_heights ¦ {a} was afraid of high places. ¦ high, scared, fall ¦ {a} was not afraid of high places any more.
+fear_stage ¦ {a} was afraid to sing or talk in front of people. ¦ people, scared, sing ¦ {a} was not afraid to sing in front of people any more.
+fear_road ¦ {a} was afraid of cars since a big crash. ¦ car, scared, slow ¦ {a} was not afraid to drive a car any more.
+grief_water ¦ {a} did not go to the sea any more, because somebody was gone. ¦ sea, miss, boat ¦ {a} went to the sea again and thought of somebody who was gone.
+grief_hills ¦ {a} did not walk up the hill any more, because somebody was gone. ¦ hill, miss, walk ¦ {a} walked up the hill again and thought of somebody who was gone.
+grief_music ¦ {a} did not listen to music any more, because somebody was gone. ¦ music, miss, song ¦ {a} listened to music again and thought of somebody who was gone.
+grief_table ¦ {a} did not cook the old food any more, because somebody was gone. ¦ cook, miss, taste ¦ {a} cooked the old food again and thought of somebody who was gone.
+lost_child ¦ {a} missed somebody small who was gone. ¦ miss, love, gone
+lost_love ¦ {a} missed the one {a} loved, who was gone. ¦ miss, love, gone
+now_the_adult ¦ Everybody in the family asked {a} for help now. ¦ help, family, strong
+let_down ¦ {a} did not trust people, because somebody had told a lie. ¦ trust, lie, truth
+on_my_own ¦ {a} had learned to live alone. ¦ alone, quiet, strong
+parents_split ¦ {a} lived in two homes and always had a bag ready. ¦ home, bag, door
+burnt_hand ¦ {a} had lost a lot of money once and was careful now. ¦ money, careful, lost
+phone_off ¦ {a} had worked too much once and wanted to rest now. ¦ rest, work, slow
+not_needed ¦ {a} had lost a good job once. ¦ job, lost, work
+came_through ¦ {a} had been very sad once and felt better now. ¦ better, talk, sad
+one_day ¦ {a} wanted to be strong every single day. ¦ strong, day, proud
+second_time ¦ {a} had been very sick once and was glad to be alive. ¦ alive, glad, sick
+break_in ¦ {a} always looked at the door twice, because of a thief. ¦ door, lock, thief
+unsaid_word ¦ {a} wanted to say sorry to somebody, but it was too late. ¦ sorry, late, call
+new_parent ¦ {a} wanted to keep the children safe. ¦ safe, careful, love
+held_by ¦ {a} felt safe and loved. ¦ safe, love, warm
+small_again ¦ {a} loved to sit on the floor with a grandchild. ¦ floor, laugh, hug
+somebody_noticed ¦ A good teacher had helped {a} once, and {a} wanted to help too. ¦ learn, help, good
+not_alone ¦ {a} had somebody who always helped. ¦ together, help, laugh
+sky_love ¦ {a} loved to look at the stars. ¦ star, sky, moon
+table_love ¦ {a} loved to cook for everybody. ¦ cook, taste, smell
+umbrella ¦ Somebody had been kind to {a} once, and {a} wanted to be kind too. ¦ kind, help, umbrella
+carried ¦ Somebody had helped {a} in a bad time. ¦ help, thank, kind
+water_love ¦ {a} loved the wind and the sea. ¦ sea, wind, boat
+applause ¦ {a} loved it when people clapped. ¦ clap, loud, proud
+far_away ¦ {a} had lived far away once. ¦ far, trip, city
+said_it ¦ {a} had told everybody the truth and felt free. ¦ truth, free, brave
+did_it ¦ {a} had a big dream once, and it came true. ¦ dream, true, proud`.trim().split('\n').map(row => {
+  const [id, open, words, over] = row.split(' ¦ ');
+  return [id, { open, words: words.split(', '), over: over || open }];
+}));
+/** One thing that stayed, as a sentence and its words. A fear that is over is told as such. */
+const stayed = m => { const row = m && STAYS.get(m.id); return row && { s: m.over ? row.over : row.open, words: row.words }; };
 const SKY = { rain: ['It was a rainy day.', 'rain'], snow: ['It was cold and there was snow.', 'snow'], clear: ['The sun was shining.', 'sun'], fog: ['There was fog, and nobody could see far.', 'fog'], cloudy: ['The sky was gray.', 'cloud'], storm: ['There was a big storm outside.', 'storm'], night: ['It was dark outside.', 'night'] };
 
 const cap = s => s && s[0].toUpperCase() + s.slice(1), pick = (r, a) => a[(r() * a.length) | 0], esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -213,22 +264,36 @@ const kindOf = w => w.age < 13 ? (w.male ? 'little boy' : 'little girl') : w.age
 /** How somebody of this kind is, in one word that the model knows. */
 const NATURE = t => !t ? [] : [t.extraversion > 0.68 && 'loud', t.extraversion < 0.32 && 'shy', t.agreeableness > 0.68 && 'kind', t.agreeableness < 0.3 && 'grumpy', t.openness > 0.68 && 'curious', t.conscientiousness > 0.7 && 'careful', t.conscientiousness < 0.3 && 'silly', t.neuroticism > 0.7 && 'nervous', t.neuroticism < 0.3 && 'brave'].filter(Boolean);
 
+/** The words for how life has changed somebody: [trait, by at least, more of it, less of it]. */
+const CHANGED = [['neuroticism', 0.05, 'nervous', 'brave'], ['agreeableness', 0.05, 'kind', 'grumpy'], ['extraversion', 0.05, 'loud', 'shy'], ['openness', 0.05, 'curious', ''], ['conscientiousness', 0.05, 'careful', ''], ['resilience', 0.05, 'strong', '']];
+/** All the words that fit somebody: as they were born, but what life has made of them counts double and takes back the opposite. */
+function natureOf(now, born) {
+  let words = NATURE(now); if (!born) return words;
+  for (const [trait, least, more, less] of CHANGED) {
+    const by = now[trait] - born[trait]; if (!(Math.abs(by) >= least)) continue;
+    const word = by > 0 ? more : less, other = by > 0 ? less : more;
+    if (word) words = [...words.filter(w => w !== word && w !== other), word, word];
+  }
+  return words;
+}
 /**
  * d: { a, b (first names; b null: alone), whoA, whoB ({ age, male }), relation ('wife', 'mom', …), location, sceneId, pose, meal, weather, night,
- *      tone, news: [{ id, ago }], hobby, traits, holiday, rng }
+ *      tone, news: [{ id, ago }], hobby, holiday, rng,
+ *      traits, born (the same at birth), marks: [{ id, theme, over }], mark (id: what this scene looks back on) }: see selfOf in moment.js
  * → { open, lead(main, n), say(text) → in real names, tell(text) → in stand-ins, words, avoid, like }
  */
 export function makeScript(d) {
   const r = d.rng, A = d.whoA, B = d.whoB, pa = A.male ? BOYS : GIRLS, a = pick(r, pa), b = d.b ? pick(r, (B.male ? BOYS : GIRLS).filter(x => x !== a)) : '', he = A.male ? 'He' : 'She', his = A.male ? 'his' : 'her';
   const fill = t => t.replaceAll('{a}', a).replaceAll('{b}', b || (A.male ? 'him' : 'her')), solo = t => d.b ? t : t.replace(/\bThey talked about/, he + ' thought about').replace(/^They were /, he + ' was ').replace(/\bThey\b/g, he).replace(/\bthey\b/g, he.toLowerCase()).replace(/ with each other| together/g, '');
-  const sid = String(d.sceneId || ''), act = ACT.find(x => x.re.test(sid)), pose = POSE.find(x => x[0].test(d.pose || '')), does = act ? act.does : pose ? pose[1] : ''; let does2 = ''; const words = [...(act?.words || pose?.[2].split(', ') || ['day', 'home', 'happy'])];
-  if (d.round) { const own = TALK.filter(t => t.from <= A.age && (!B || t.from <= B.age || B.age > 5)), t = own[(Math.floor(d.round * 7.3 + r() * 3)) % own.length]; if (d.round % 3) { does2 = t.s; words.splice(0, 3, ...t.words); } }
+  const sid = String(d.sceneId || ''), marks = d.marks || [], relived = stayed(marks.find(m => m.id === d.mark)), near = relived ? null : stayed(marks.find(m => m.theme && inTheme(m.theme, sid, d.location)));
+  const act = relived ? { does: relived.s, words: relived.words } : ACT.find(x => x.re.test(sid)), pose = POSE.find(x => x[0].test(d.pose || '')), does = act ? act.does : pose ? pose[1] : ''; let does2 = near?.s || ''; const words = [...(act?.words || pose?.[2].split(', ') || ['day', 'home', 'happy'])];
+  if (d.round) { const own = TALK.filter(t => t.from <= A.age && (!B || t.from <= B.age || B.age > 5)), mine = d.round % 3 === 1 && r() < 0.6 && stayed(pick(r, marks)), t = mine || own[(Math.floor(d.round * 7.3 + r() * 3)) % own.length]; if (d.round % 3) { does2 = t.s; words.splice(0, 3, ...t.words); } }
   const news = (d.news || []).map(n => ({ ...n, s: NEWS.find(x => x.re.test(n.id))?.s })).find(n => n.s), sky = d.weather && SKY[d.night && !/storm|rain|snow/.test(d.weather) ? 'night' : d.weather]; if (sky && r() < 0.35) words[2] = sky[1];
   if (d.meal && !does2) { const m = d.meal.toLowerCase().split(' ').pop(); if (/^[a-z]{3,9}$/.test(m)) words[0] = m; }
-  const nature = pick(r, [...NATURE(d.traits), '', '']) || '', loves = d.hobby && HOBBY[d.hobby] && r() < 0.5 ? `${he} loved ${HOBBY[d.hobby]}.` : '', kin = d.relation ? `${he} had ${/^(mom|dad|wife|husband|grandma|grandpa|boss)/.test(d.relation) || !/^[aeiou]/.test(d.relation) ? 'a' : 'an'} ${d.relation} named ${b}.` : d.b ? `${he} talked to a ${kindOf(B)} named ${b}.` : '';
+  const nature = pick(r, [...natureOf(d.traits, d.born), '', '']) || '', loves = d.hobby && HOBBY[d.hobby] && r() < 0.5 ? `${he} loved ${HOBBY[d.hobby]}.` : '', past = r() < 0.5 && !d.round && !near && !relived ? stayed(pick(r, marks))?.s || '' : '', kin = d.relation ? `${he} had ${/^(mom|dad|wife|husband|grandma|grandpa|boss)/.test(d.relation) || !/^[aeiou]/.test(d.relation) ? 'a' : 'an'} ${d.relation} named ${b}.` : d.b ? `${he} talked to a ${kindOf(B)} named ${b}.` : '';
   const heard = news ? (news.ago < 1 ? `That day, ${news.s}.` : news.ago < 30 ? `A few days ago, ${news.s}.` : `Not long ago, ${news.s}.`) : '', mood = d.tone < 0 ? `${a} felt very sad.` : d.tone > 0 ? `${a} was very happy.` : '', feast = d.holiday ? `It was ${d.holiday}.` : '', food = d.meal && d.b ? `They had ${d.meal}.` : d.meal ? `${he} had ${d.meal}.` : '';
   const scene = fill([`${d.b ? `${a} and ${b} were` : `${a} was alone`} ${placeOf(d.location)}.`, solo(does), food, heard, solo(does2)].filter(Boolean).join(' '));
-  const open = fill([`Features: Dialogue\nWords: ${words.slice(0, 3).join(', ')}\nSummary: ${scene} ${d.b ? 'They talk about it.' : `${a} thinks about it.`}\nStory: \n\nOnce upon a time, there was a${/^[aeiou]/.test(nature || kindOf(A)) ? 'n' : ''} ${nature ? nature + (/^little|^old/.test(kindOf(A)) ? ' ' : ' ') : ''}${kindOf(A)} named ${a}.`, kin, loves, sky?.[0], feast, scene, mood].filter(Boolean).join(' '));
+  const open = fill([`Features: Dialogue\nWords: ${words.slice(0, 3).join(', ')}\nSummary: ${scene} ${d.b ? 'They talk about it.' : `${a} thinks about it.`}\nStory: \n\nOnce upon a time, there was a${/^[aeiou]/.test(nature || kindOf(A)) ? 'n' : ''} ${nature ? nature + (/^little|^old/.test(kindOf(A)) ? ' ' : ' ') : ''}${kindOf(A)} named ${a}.`, kin, loves, past, sky?.[0], feast, scene, mood].filter(Boolean).join(' '));
   const grown = A.age >= 16 && (!B || B.age >= 16), said = [], object = words[0];
   const talk = d.tone < 0 ? ['{x} said softly, "', '{x} looked at {y} and said, "', '{x} sighed and said, "', '{x} asked {y}, "'] : ['{x} said to {y}, "', '{x} smiled and said, "', '{x} asked {y}, "', '{x} looked at {y} and said, "', '{x} laughed and said, "'];
   const muse = [`{x} looked at the ${object} and thought, "`, '{x} thought, "', '{x} wondered, "', `{x} was quiet and thought, "`, sky ? `{x} looked at the ${sky[1] === 'fog' ? 'fog' : 'sky'} and thought, "` : '{x} thought, "', '{x} said to ' + (A.male ? 'himself' : 'herself') + ', "'];

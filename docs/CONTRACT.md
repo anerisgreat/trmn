@@ -190,6 +190,16 @@ One row per experience; the columns are explained at the top of the file. A row 
 `taste(seed, id)` is fixed for life: 55 % of all things never interest somebody, 12 % come back every chance there is. For 16 days after a heavy event nothing from this table happens. Cast tokens for children, grandchildren and pets are left out where there are none.
 render/things.js: `THINGS[sceneId] = [where, rng => group]`, where = front | side | back | sky. Standing on y = 0, looking towards +z, no lights of its own.
 
+## Stories: one thing leads to another (stories.js)
+Data and pure helpers; `life.js` runs them, everything else only reads. Nothing may be hidden: whatever happens here is a scene, a line under the title, or something the hosts say.
+- **Marks** (`MARKS`, `GRIEF`): 5–10 moments per life that change the traits for good and, with a theme, what the star avoids (pull −1) or seeks (+1). `life.marks = [{ id, day, event, personId?, theme, pull, moves, text, recall, faced }]`. An avoided theme does not occur, in the life or in a day, until a `face_*` or `back_*` event sets `faced`. `life.traits` is how they were born; use `traitsOn(life, day)` for a day. Say a mark with `markText(life, mark, day)`: once `faced`, it is told as something that was (`OVER`). A new mark needs a row in `STAYS` (ui/scenario.js), a new fear or grief also one in `OVER`.
+- `relive_*` scenes carry `entry.mark`, and their label is the mark's `recall`.
+- **Causes**: `e.why = { id, day, personId?, mark? }`, only when the simulation really has that cause; `whyOf()` makes the sentence, `event.why` in the UI.
+- **Ties** (`TIES`): `person.ties = [{ id, day, v }]`; `tieOn(p, day)` is the sum, fading. Below `GRUDGE` they do not speak, until `made_up` or a death (`unsaid`).
+- **Heirlooms**: `life.heirlooms = [{ kind, name, made?, history: [{ day, holder, text }] }]`, holder = `star`, `lost`, `gone` or a person id. Events have `e.thing` (its name) and `{thing}` in the headline; scene entries have `entry.thing` (the kind, a model in `render/gear.js`).
+- Rows of `STORY_ROWS` have the format of adventures.js plus `fate` (no taste), `story` (only `life.js` starts it), `who=`, `fear=THEME:FROM-TO`, `grief=THEME:FROM-TO` (years since the mark).
+- New state for this goes into `s.kept`: a state object with more than 128 fields makes the simulation twice as slow.
+
 ## Beds
 A set marks a bed with `group.userData.bed = { w, l, y (mattress top), color, second, drop?, ward?, made? }`; `made` is the cover of the empty bed (live) and disappears when somebody lies in it. The director lays one duvet over everybody in the bed; `character.cover(on, holds)` then hides arms and legs, `wrap()` turns a baby into a parcel (always under half a year).
 

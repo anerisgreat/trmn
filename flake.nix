@@ -37,26 +37,7 @@
           default = pkgs.stdenvNoCC.mkDerivation {
             name = "trmn";
             src = ./.;
-            nativeBuildInputs = [ pkgs.nodejs pkgs.blender ];
-            buildPhase = ''
-              # Export every .blend in assets/scenes/** to GLB via Blender headless.
-              mkdir -p glb_tmp
-              if [ -d assets/scenes ]; then
-                find assets/scenes -name "*.blend" | while read blend; do
-                  relpath="''${blend#assets/scenes/}"
-                  locid="''${relpath%.blend}"
-                  outfile="glb_tmp/$locid.glb"
-                  mkdir -p "$(dirname "$outfile")"
-                  blender --background "$blend" --python scripts/export-glb.py -- "$outfile"
-                done
-              fi
-
-              # Validate + pack all GLBs into scenes.pack (warn on missing by default).
-              node scripts/pack-scenes.mjs glb_tmp assets/scenes/scenes.pack
-
-              mkdir -p assets/objects
-              node scripts/gen-book.mjs assets/objects/book.glb
-            '';
+            dontBuild = true;
             installPhase = ''
               mkdir -p $out/model
               cp $src/index.html          $out/
@@ -66,10 +47,10 @@
               cp $src/schedule-debug.mjs  $out/
               cp $src/stats.mjs           $out/
               cp $src/chronicle.js        $out/
-              cp $src/adventures.js       $out/
+              cp $src/adventures.js $src/stories.js $out/
               cp $src/world.js $src/food.js $src/belongings.js $src/names.js $src/names-data.js $src/friends.js $src/seasons.js $out/
               cp -r $src/render $src/ui $src/vendor $out/
-              cp -r assets $out/assets
+              cp -r $src/assets $out/
               cp ${storyModel}/story.bin $out/model/
 
               # Hard budget: the whole site stays under 50 MB, and the host refuses any file over 25 MiB.
@@ -83,23 +64,15 @@
         }
       );
 
-      devShells = forEachSystem (pkgs:
-        let
-          makeTemplates = pkgs.writeShellApplication {
-            name = "make-templates";
-            runtimeInputs = [ pkgs.blender ];
-            text = ''
-              blender --background --python scripts/make-templates.py
-            '';
-          };
-        in {
+      devShells = forEachSystem (pkgs: {
         default = pkgs.mkShell {
-          buildInputs = with pkgs; [ nixpkgs-fmt nodejs blender makeTemplates ];
+          buildInputs = with pkgs; [ nixpkgs-fmt nodejs ];
           shellHook = ''
             echo "trmn dev shell"
-            echo "Build:          nix build"
-            echo "Serve:          nix run"
-            echo "Make templates: make-templates"
+            echo "Build:       nix build"
+            echo "Serve:       nix run"
+            echo "On a phone:  nix run .#phone"
+            echo "All checks:  nix run .#check"
           '';
         };
       });
@@ -128,6 +101,36 @@
             };
           in
           { type = "app"; program = "${scheduleApp}/bin/trmn-schedule"; };
+
+        # Every check, one after another or side by side: nix run .#check [-- town faces --jobs 2]
+        check =
+          let
+            checkApp = pkgs.writeShellApplication {
+              name = "trmn-check";
+              runtimeInputs = [ pkgs.nodejs ];
+              text = ''
+                TRMN_MODEL=${self.packages.${pkgs.system}.default}/model/story.bin node ${./.}/scripts/check.mjs "$@"
+              '';
+            };
+          in
+          { type = "app"; program = "${checkApp}/bin/trmn-check"; };
+
+        # The site on a phone: a temporary HTTPS address and its QR code. Ctrl-C closes it.
+        #   nix run .#phone            the built site
+        #   nix run .#phone -- .       this folder, as it is now: save, reload on the phone
+        phone =
+          let
+            phoneApp = pkgs.writeShellApplication {
+              name = "trmn-phone";
+              runtimeInputs = [ pkgs.caddy pkgs.cloudflared pkgs.qrencode pkgs.coreutils pkgs.gnugrep ];
+              text = ''
+                site=${self.packages.${pkgs.system}.default}
+                export TRMN_SITE="''${1:-$site}" TRMN_MODEL="$site"
+                ${builtins.readFile ./scripts/phone.sh}
+              '';
+            };
+          in
+          { type = "app"; program = "${phoneApp}/bin/trmn-phone"; };
 
         default =
           let

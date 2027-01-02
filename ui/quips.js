@@ -390,6 +390,42 @@ export const BIO = {
 
 /** What fits the moment itself. The first word is what has to match: event id, scene id or location. `min`: the mood has to be at least that. */
 const ABOUT = [
+  [/^heirloom_(given|found|mended|passed)/, 1, `
+    Somebody held that long before there was a show.
+    It has outlived four camera teams.
+    We have it on tape since the very first day. In the background. | Nobody noticed? | I noticed.
+    You do not own a thing like that. You look after it.
+    It still smells of the old house. | How would you know? | I asked the sound man.
+    Not worth a penny. Not for sale either.`],
+  [/^heirloom_(lost|gone)/, -1, `
+    It is always the thing nobody can buy again.
+    We know where it is. We are not allowed to say.
+    I looked too. Behind our own desk, even.
+    A small thing, and the whole house is quiet.
+    Have they tried the coat? | They have tried the coat. | The other coat.
+    Things come back. Not all of them. But things do come back.
+    Somewhere there is a drawer that knows.`],
+  [/^(helped_through|favour_returned|made_up|money_back)/, 1, `
+    Soup. It is nearly always soup.
+    No big words. Two cups and a chair.
+    I have waited for that door to open since spring.
+    Somebody had to go first. It is always the longest walk.
+    That is what I call a good episode. Nothing exploded.
+    They laughed about it. Not at once. But they laughed.`],
+  [/^(money_gone|not_at_funeral|empty_chair)/, -1, `
+    Nobody said anything. That was the loud part.
+    We had a camera on the empty chair all evening.
+    That one will take years.
+    I know that silence. I grew up in it.
+    It was not about that. It is never about that.
+    Some things you can only say badly.
+    I would have called. | Would you? | I would have meant to.`],
+  [/^(face|back)_/, 1, `
+    I have watched this being avoided for years.
+    Nobody clapped. We did, in here.
+    One step. I spilled my coffee.
+    The bravest thing this week, and it took four minutes.
+    I told you. | You told me never. | I told you one day.`],
   [/^adoption/, 1, `
     So many forms. And then somebody holds your hand.
     Hello, you. We kept you a hook.

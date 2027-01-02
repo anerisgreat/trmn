@@ -15,7 +15,7 @@ const PERCENT = ['HEALTH', 'INCOME', 'LONELY', 'WEALTH', 'DEBT', 'HAPPY', 'STRES
 const RANGES = [...PERCENT, ['EDU', F.EDU, 6], ['JOB_TIER', F.JOB_TIER, 4], ['JOB_CAT', F.JOB_CAT, 4], ['HOUSING', F.HOUSING, 5], ['PET', F.PET, 3],
   ['HOBBY', F.HOBBY, HOBBIES.length - 1], ['HOBBY2', F.HOBBY2, HOBBIES.length - 1], ['FRIENDS', F.FRIENDS, 30], ['CHILDREN', F.CHILDREN, 20], ['GRANDCHILDREN', F.GRANDCHILDREN, 60], ['COUNTRIES', F.COUNTRIES, 200]];
 const DEATHS = new Set(['family_member_death', 'partner_death', 'friend_death', 'pet_death', 'child_death']);
-const MOURNING = new Set(['funeral', 'remembrance']);        // the dead are visited: these need somebody who has died
+const MOURNING = new Set(['funeral', 'remembrance', 'unsaid', 'back_water', 'back_hills', 'back_music', 'back_table']);        // the dead are visited: these need somebody who has died
 const BIRTHS = new Set(['sibling_born', 'first_child', 'subsequent_child', 'grandchild_born', 'great_grandchild_born']);
 const NEEDS_PERSON = Object.entries(EVENT_INFO).filter(([, e]) => e.headline.includes('{person}')).map(([id]) => id);
 

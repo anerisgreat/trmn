@@ -10,6 +10,7 @@
 // The weather is checked by the hour, hobbies by index, cars for a grown-up.
 // Sharded over worker threads; the result does not depend on their number.
 
+import { MARKS, GRIEF } from '../stories.js';
 import { availableParallelism } from 'node:os';
 import { ADVENTURES } from '../adventures.js';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -18,6 +19,7 @@ import { simulateLife, getDay, makeRng, EVENT_INFO } from '../life.js';
 import { generateDaySchedule, weatherFor, seasonOf, calendarFor, slotToTime, SCENES, SLOTS, EVENT_STAGING, HOBBY_SCENES, NEEDS, AFTERMATH, EPILOGUE, aftermathOn, bondsOf, endingOf, underOneRoof } from '../schedule.js';
 import { HOBBIES } from '../life.js';
 import { weatherAt, skyAt, dayWeather, climateOf, CLIMATE_IDS } from '../world.js';
+const RECALL = Object.fromEntries([...MARKS, ...Object.values(GRIEF)].map(m => [m.id, m.recall]));      // a memory is labelled with what comes back
 
 const WORKERS = Math.min(7, Math.max(4, availableParallelism() - 1));
 const LIMITS = { idle: 0.05, teleports: 0.03, top20: 0.9 };
@@ -117,7 +119,7 @@ function makeChecker(vocab) {
       if (e.location !== (SCENES[e.as] ?? sc).location && !rehomed) error('location differs from its scene', at);
       if (!vocab.locations.has(e.location)) error('unknown location', () => `${at()} ${e.location}`);
       if (!vocab.poses.has(e.pose)) error('unknown pose', () => `${at()} ${e.pose}`);
-      if (e.label !== sc.label || !Array.isArray(e.cast)) error('malformed entry', at);
+      if (e.label !== (e.mark ? RECALL[e.mark] : sc.label) || e.mark && !e.sceneId.startsWith('relive_') || !Array.isArray(e.cast)) error('malformed entry', at);
       for (const x of e.cast) {
         if (!known(x)) error('unknown cast', () => `${at()} ${x}`);
         if (/^(spouse|partner)$/.test(x) && /^(parting_|breakup_talk)/.test(e.sceneId) && events.some(v => v.id === 'breakup' || v.id === 'divorce')) continue;      // the one who leaves is still there

@@ -11,6 +11,7 @@
 
 import { birthDoy, climateOf, dayWeather } from './world.js';   // a cycle: use these inside functions only
 import { ADVENTURES, taste } from './adventures.js';
+import { MARKS, GRIEF, OVERCOME, THEMES, TIES, CAUSES, DRIVEN, GRUDGE, HEIRLOOMS, MADE, inTheme, shift, tieOn, tieWhy, hash } from './stories.js';
 
 // ─── PRNG ─────────────────────────────────────────────────────────────────────
 
@@ -39,7 +40,8 @@ function makeNpcRng(seed) {
 }
 
 // Offsets of makeRng(masterSeed, n) used here:
-//   -6 family life of season 3   0–36500 daily draws   -1 traits   -2 family layout   -3 life plan (childhood dates, wishes)   -4 goals, quirks, season 2 dates
+//   0–36500 daily draws   -1 traits   -2 family layout   -3 life plan (childhood dates, wishes)   -4 goals, quirks, season 2 dates   -6 family life of season 3   -7 heirlooms
+//   Taken elsewhere: -5 seasons.js (age at the start)   -10 habits, -11 chapters, -12 epitaph (chronicle.js). Two uses of one offset give the same numbers: take a new one.
 // NPC streams are salted seeds, see SALT.
 const SALT = {
   mother: 0x00010000, father: 0x00020000,
@@ -213,6 +215,12 @@ export const NAMES = { FEMALE, MALE, LAST };
 class PersonName {
   constructor(first, last) { this.first = first; this.last = last; }
   toString() { return this.last ? `${this.first} ${this.last}` : this.first; }
+}
+
+/** A life that came from a worker: its names get their class back. */
+export function revive(life) {
+  for (const x of [life, ...life.people.values()]) if (x.name && typeof x.name === 'object') Object.setPrototypeOf(x.name, PersonName.prototype);
+  return life;
 }
 
 // Lifespan in years by Gompertz inverse-CDF, conditional on being alive at age `from`.
@@ -867,15 +875,18 @@ const AGES = {
 // After one of these nobody goes looking for adventures.
 const HURTS = new Set(Object.keys(INFO).filter(id => INFO[id][3] <= -2 || INFO[id][1] === 'death' || /^(divorce|breakup|funeral|move_care_home|surgery|hip_replacement)$/.test(id)));
 /** A row of adventures.js as a hazard: how likely it is for this person, now. */
+const ADVENTUROUS = 0.67;            // how much of adventures.js fits into a life
 function adventure(a) {
   const { is } = a, idx = ID[a.id], after = a.after && ID[a.after.id], season = is.has('summer') ? SUN : is.has('winter') ? ICE : is.has('mild') || is.has('warm') ? MILD : null, likes = [...'OCEANI'].filter(x => is.has(x));
   const when = is.has('dry') ? w => w.kind !== 'rain' && w.kind !== 'snow' && !w.storm : is.has('clear') ? w => w.kind === 'clear' : is.has('warm') ? w => w.hi >= 18 && w.kind !== 'rain' && !w.storm : is.has('snow') ? w => w.snowDepth > 4 : is.has('windy') ? w => w.wind >= 0.4 && w.kind !== 'rain' : null;
   const unless = Object.entries({ friends: s => !(s.friendCount > 0), couple: s => !s.inRelationship && !s.married, kids: s => !(s.numChildren > 0), grandkids: s => !(s.grandchildren > 0), retired: s => !s.retired, work: s => !working(s), school: s => !inSchool(s),
     pet: s => !s.pet, rich: s => s.wealthLevel < 38, car: s => !s.count[ID.buy_car], snow: s => s.season !== 0 || s.climate.snow < 0.2 }).filter(([k]) => is.has(k)).map(([, f]) => f); if (a.hobby) unless.push(s => !a.hobby.some(h => has(s, h)));
-  return { id: a.id, once: is.has('once'), gap: a.gap * YEAR, ages: a.ages, when, span: when ? 12 : 0, calm: true, rate(s, t) {
+  const fate = is.has('fate'), run = a.who ? (sim, rng, e) => { const p = sim.somebody(a.who); if (p) e.personId = p.id; else sim.undo(e); } : a.over?.kind === 'grief' ? (sim, rng, e) => { e.personId = sim.s.kept.grief[a.over.theme].personId; } : null;
+  return { id: a.id, once: is.has('once'), gap: a.gap * YEAR, ages: a.ages, when, span: when ? 12 : 0, calm: true, run, rate(s, t) {
+    if (a.over) { const o = s.kept[a.over.kind][a.over.theme], y = o ? (s.day - o.day) / YEAR : -1; if (!o || y < a.over.from || y > a.over.to) return 0; }
     if (after !== undefined) { const y = since(s, after) / YEAR; if (!s.count[after] || y < a.after.from || y > a.after.to) return 0; }
     if (s.sick || s.dementia || s.day - s.hurt < 16) return 0; for (let i = 0; i < unless.length; i++) if (unless[i](s)) return 0;
-    let r = 0.82 * a.rate * s.active * (season ? inSeason(s, season) : 1); const own = s.tastes[a.id] ??= taste(s.seed, a.id); r *= after !== undefined ? Math.max(0.6, own) : own;
+    let r = ADVENTUROUS * a.rate * s.active * (season ? inSeason(s, season) : 1); if (fate) return a.who && !s.kept.sim.somebody(a.who) ? 0 : r; const own = s.tastes[a.id] ??= taste(s.seed, a.id); r *= after !== undefined ? Math.max(0.6, own) : own;
     for (const k of likes) r *= k === 'I' ? lean(t.introversion, 1.1) : lean(t[BIG5[k]], 1.1); return r;
   } };
 }
@@ -935,7 +946,7 @@ const HAZARDS = [
     run(sim, rng) { if (rng() < 0.15) sim.s.disabled = true; } },
   { id: 'car_crash', gap: 300, rate: s => (!s.license ? 0.001 : (s.y < 25 ? 0.013 : s.y < 72 ? 0.0055 : 0.008) * s.active),
     run(sim, rng) { if (rng() < 0.06) sim.s.disabled = true; } },
-  { id: 'house_fire', rate: s => (s.housing === 5 ? 0 : 0.0003) },
+  { id: 'house_fire', rate: s => (s.housing === 5 ? 0 : 0.0003), run(sim, rng) { for (const x of [...sim.s.kept.held]) if (rng() < 0.5) { sim.s.kept.held.splice(sim.s.kept.held.indexOf(x), 1); sim.thing(null, x, `lost in the fire, when ${sim.name.first} was ${Math.floor(sim.s.y)}`, 'gone'); } } },
   { id: 'natural_disaster', gap: 700, rate: () => 0.0035 },
   { id: 'power_outage', gap: 250, rate: () => 0.09 },
   { id: 'burglary', gap: 400, rate: s => (s.housing === 5 || s.y < 5 ? 0 : 0.0023) },
@@ -1190,8 +1201,8 @@ const HAZARDS = [
   { id: 'school_dance', gap: 500, ages: [12.4, 17], rate: (s, t) => (inSchool(s) ? 0.16 * lean(t.extraversion, 0.9) : 0) },
   { id: 'best_friend', once: true, ages: [5, 14], rate: s => (s.friends.length ? 0.16 : 0), run: (sim, rng, e) => { e.personId = pick(rng, sim.s.friends); } },
   { id: 'friend_quarrel', gap: 700, ages: [10, 85], rate: (s, t) => (s.friends.length ? 0.045 * lean(t.agreeableness, -1.2) : 0), run: (sim, rng, e) => { e.personId = pick(rng, sim.s.friends); } },
-  { id: 'sibling_fallout', gap: 4000, ages: [18, 80], rate: (s, t) => (s.sib && !s.feudSib ? 0.013 * lean(t.agreeableness, -1.2) * (s.familyBond < 55 ? 1.6 : 1) : 0), run: (sim, rng, e) => { e.personId = sim.s.feudSib = sim.s.sib; } },
-  { id: 'sibling_peace', gap: 300, ages: [18, 100], rate: s => (s.feudSib && since(s, ID.sibling_fallout) > 200 ? 0.22 : 0), run: (sim, rng, e) => { e.personId = sim.s.feudSib; sim.s.feudSib = null; } },
+  { id: 'sibling_fallout', gap: 4000, ages: [18, 80], rate: (s, t) => (s.sib && !s.feudSib ? 0.012 * lean(t.agreeableness, -1.2) * (s.familyBond < 55 ? 1.6 : 1) * (tieOn(s.kept.sim.people.get(s.sib), s.day) < GRUDGE ? 12 : 1) : 0), run(sim, rng, e) { const p = sim.people.get(sim.s.sib), w = tieOn(p, sim.d) < GRUDGE && tieWhy(p, sim.d); e.personId = sim.s.feudSib = p.id; if (w) e.why = { id: w.id, day: w.day, personId: p.id }; } },
+  { id: 'sibling_peace', gap: 300, ages: [18, 100], rate: s => (s.feudSib && since(s, ID.sibling_fallout) > 200 ? (since(s, ID.empty_chair) < 1500 ? 0.45 : 0.22) : 0), run: (sim, rng, e) => { e.personId = sim.s.feudSib; sim.s.feudSib = null; } },
   { id: 'parent_care', gap: 900, ages: [38, 78], rate: s => (s.oldParent ? 0.12 * (s.familyBond / 60) : 0), run: (sim, rng, e) => { e.personId = sim.s.oldParent; } },
   { id: 'street_party', gap: 1500, ages: [4, 95], rate: s => (s.housing === 5 ? 0 : 0.03 * inSeason(s, MILD)) },
   { id: 'proposal_rejected', gap: 2500, ages: [21, 60], rate: s => (s.inRelationship && !s.married && !s.engaged && s.day - s.relStart > 250 ? 0.035 : 0), run: (sim, rng, e) => { e.personId = sim.s.partnerId; } },
@@ -1206,10 +1217,30 @@ const HAZARDS = [
   { id: 'seen_that_extra', once: true, ages: [5, 100], rate: () => 0.0003 },
   { id: 'rain_only_here',  once: true, ages: [4, 100], rate: () => 0.0003 },
   { id: 'sky_tear',        once: true, ages: [5, 100], rate: () => 0.0003 },
-  ...ADVENTURES.map(adventure),
+  ...ADVENTURES.filter(a => !a.is.has('story')).map(adventure),
+
+  // ── Between people, and things that outlive us (stories.js) ──────────────────
+  { id: 'helped_through', gap: 1000, ages: [13, 95], rate: s => (s.friends.length && s.happiness < 50 && !s.dementia ? 0.3 : 0), run: (sim, rng, e) => { const p = sim.closest(rng); e.personId = p.id; sim.s.kept.owes.push({ id: p.id, day: sim.d }); } },
+  { id: 'favour_returned', gap: 400, ages: [14, 95], rate: s => (s.kept.sim.owed() ? 0.22 * s.active : 0), run(sim, rng, e) { const o = sim.owed(); e.personId = o.id; e.why = { id: 'helped_through', day: o.day, personId: o.id }; sim.s.kept.owes.splice(sim.s.kept.owes.indexOf(o), 1); } },
+  { id: 'money_lent', gap: 2500, ages: [21, 80], rate: (s, t) => (s.friends.length && s.wealthLevel > 36 && !s.dementia ? 0.022 * lean(t.agreeableness, 0.8) : 0), run(sim, rng, e) {
+    const s = sim.s, p = sim.people.get(pick(rng, s.friends)), on = sim.d, back = rng() < 0.6; e.personId = p.id;
+    sim.at(on + 200 + rng() * 1100, () => { if (s.friends.includes(p.id) && !s.dementia) sim.log(back ? 'money_back' : 'money_gone', p.id, { why: { id: 'money_lent', day: on, personId: p.id } }); });
+  } },
+  { id: 'made_up', gap: 300, ages: [12, 96], rate: (s, t) => (s.kept.sour && s.friends.includes(s.kept.sour) && !s.dementia ? 0.2 * lean(t.agreeableness, 1.2) : 0), run(sim, rng, e) { const p = sim.people.get(sim.s.kept.sour), w = tieWhy(p, sim.d); e.personId = p.id; if (w) e.why = { id: w.id, day: w.day, personId: p.id }; } },
+  { id: 'heirloom_lost', gap: 2500, ages: [8, 97], rate: (s, t) => (s.kept.held.length ? 0.016 * lean(t.conscientiousness, -1) * (since(s, ID.move_city) < 200 ? 6 : 1) : 0), run: (sim, rng, e) => sim.loseThing(pick(rng, sim.s.kept.held), e) },
+  { id: 'heirloom_found', gap: 300, ages: [9, 98], rate: s => (s.kept.missing.length && s.day - s.kept.missing[0].lostOn > 400 ? 0.06 : 0), run: (sim, rng, e) => sim.findThing(e) },
+  { id: 'heirloom_found_by', gap: 300, ages: [45, 99], rate: s => (s.kept.missing.length && s.day - s.kept.missing[0].lostOn > 400 && s.kept.sim.somebody('grandchild') ? 0.16 : 0), run(sim, rng, e) { const p = sim.somebody('grandchild'); if (!p) return sim.undo(e); e.personId = p.id; sim.findThing(e); } },
+  { id: 'heirloom_mended', once: true, ages: [16, 96], rate: s => (s.kept.held.some(x => !x.made) ? 0.02 : 0), run(sim, rng, e) { const x = sim.s.kept.held.find(x => !x.made); sim.thing(e, x, `repaired, when ${sim.name.first} was ${Math.floor(sim.s.y)}`, 'star'); } },
+  { id: 'heirloom_passed', gap: 500, ages: [58, 99], rate: s => (s.kept.held.length && s.numChildren && !s.dementia ? 0.035 + Math.max(0, s.y - 70) * 0.006 : 0), run: (sim, rng, e) => sim.passOn(e, 'heir') },
+  { id: 'heirloom_passed_on', gap: 500, ages: [60, 99], rate: s => (s.kept.held.length && !s.dementia && s.kept.sim.somebody('grandchild') ? 0.03 + Math.max(0, s.y - 70) * 0.005 : 0), run: (sim, rng, e) => sim.passOn(e, 'grandchild') },
 ].map(h => ({ id: h.id, idx: ID[h.id], once: !!h.once, gap: h.gap || 0, rate: h.rate, run: h.run || null, when: h.when || null, span: h.span || 0, calm: !!h.calm, from: (h.ages ?? AGES[h.id])?.[0] ?? 0, to: (h.ages ?? AGES[h.id])?.[1] ?? 200 }));
 const H_IDX = Int32Array.from(HAZARDS, h => h.idx), H_ONCE = Uint8Array.from(HAZARDS, h => +h.once), H_GAP = Float64Array.from(HAZARDS, h => h.gap), H_FROM = Float64Array.from(HAZARDS, h => h.from), H_TO = Float64Array.from(HAZARDS, h => h.to), RATES = HAZARDS.map(h => h.rate);
 const HAZARD_OF = Object.fromEntries(HAZARDS.map((h, i) => [h.id, i]));
+// What belongs to a theme: nobody who is afraid of water goes sailing by chance. Getting over it, and what left the mark, are not part of it.
+const SPOTS = Object.fromEntries(ADVENTURES.map(a => [a.id, a.scenes.map(x => x.location)])), FREE = new Set(ADVENTURES.filter(a => a.over || a.is.has('story')).map(a => a.id));
+const THEME_OF = Object.fromEntries(Object.keys(THEMES).map(k => [k, HAZARDS.flatMap((h, i) => (!FREE.has(h.id) && (inTheme(k, h.id) || (SPOTS[h.id] || []).some(l => inTheme(k, '', l))) ? [i] : []))]));
+const AFTER = Object.fromEntries(ADVENTURES.filter(a => a.after).map(a => [a.id, a.after.id])), OVER = Object.fromEntries(ADVENTURES.filter(a => a.over).map(a => [a.id, a.over]));
+const GOOD_TIMES = Object.fromEntries(Object.keys(GRIEF).map(k => [k, new Set(THEME_OF[k].map(i => HAZARDS[i].id).filter(id => INFO[id][3] > 0))]));
 
 // ─── SIMULATION ───────────────────────────────────────────────────────────────
 
@@ -1236,6 +1267,12 @@ const THEN = {
     if (s.wealthLevel > 20 && s.y < 75 && r() < 0.72) sim.at(on + 3, still(() => sim.log('honeymoon', id, { place: sim.abroad(r, 0.7) })));
     sim.at(on + 25 * YEAR, still(() => sim.log('silver_wedding', id))); sim.at(on + 50 * YEAR, still(() => sim.log('golden_wedding', id)));
   },
+  // Not everybody comes to a funeral, and that is remembered.
+  funeral(sim, e) {
+    const s = sim.s, dead = sim.people.get(e.personId), r = makeNpcRng(dead.seed ^ 0x7c0a7); if (!/^(mother|father|partner|spouse|child)/.test(dead.role) || s.y < 16 || !s.friends.length || r() > 0.3) return;
+    const p = sim.people.get([...s.friends].sort((a, b) => tieOn(sim.people.get(a), sim.d) - tieOn(sim.people.get(b), sim.d))[0]), on = sim.d;
+    sim.at(on + 9, () => { if (s.friends.includes(p.id)) sim.log('not_at_funeral', p.id, { why: { id: dead.role.startsWith('child') ? 'child_death' : /^(partner|spouse)/.test(dead.role) ? 'partner_death' : 'family_member_death', day: dead.deathDay, personId: dead.id } }); });
+  },
   retirement_party(sim) { sim.at(sim.d + 7 - sim.d % 7, () => { if (sim.s.retired) sim.log('first_day_retired'); }); },
 };
 
@@ -1252,6 +1289,11 @@ class Life {
     const t = this.traits, lean = (u, x, k) => clamp(0.5 + (u - 0.5) * (1.1 - k * 0.5) + (x - 0.5) * k, 0, 1);
     t.openness = tr(); t.conscientiousness = lean(tr(), t.ambition, 0.35); t.extraversion = 1 - t.introversion;
     t.agreeableness = tr(); t.neuroticism = lean(tr(), 1 - t.resilience, 0.55);
+    this.born = { ...t };          // what happens changes `traits`; this is how it began
+    this.marks = []; this.heirlooms = [];
+    this.fresh = [];               // today's entries, whose consequences are still to come (see settle)
+    this.felt = []; this.weight = null;      // what weighed on the star lately: the causes of what follows
+    this.drawn = new Float64Array(HAZARDS.length).fill(1);   // marks make some things unlikely, and others dear
     this.people = new Map();
     this.buf = new Float32Array(DAYS * FIELDS);
     this.eventLog = new Map();
@@ -1289,6 +1331,7 @@ class Life {
     this.planChildhood(plan);
     this.planDepth(makeRng(masterSeed, -4));
     this.planFamily(makeRng(masterSeed, -6));
+    this.planHeirloom(makeRng(masterSeed, -7));
   }
 
   initialState(plan) {
@@ -1319,13 +1362,14 @@ class Life {
       seed: this.seed, tastes: {}, hurt: -1e9, count: new Int32Array(N_IDS), last: new Float64Array(N_IDS).fill(-1e9),
       hazard: { birth: 0, accident: 0, addiction: 0, cancer: 0, acute: 0, natural: 0 },
       eq: { fitness: 45, health: 80, stress: 10, lonely: 22, happy: 66, knowledge: 0, creativity: 10, karma: 50, wealth: parentWealth, skill: 0, cooking: 0, bond: 78, purpose: 50 },
+      kept: { sim: this, fear: {}, grief: {}, owes: [], sour: null, held: [], missing: [] },      // stories.js; one field, because a state with more than 128 of them is twice as slow
       nextFriend: 0, nextPartner: 0, nextSpouse: 0, nextCoworker: 0, nextPet: 0, nextGrandchild: 0, nextGreat: 0, sib: null, feudSib: null,
     };
   }
 
   // ── Bookkeeping ─────────────────────────────────────────────────────────────
 
-  add(key, delta) { this.s[key] = clamp(this.s[key] + delta, 0, 100); }
+  add(key, delta) { this.s[key] = clamp(this.s[key] + delta, 0, 100); if (this.weight?.day === this.d && key in this.weight) this.weight[key] += delta; }
 
   at(day, fn) {
     day = Math.max(Math.round(day), this.d + 1);
@@ -1338,13 +1382,15 @@ class Life {
   log(id, personId, extra) {
     const s = this.s, entry = { id };
     if (personId) entry.personId = personId;
+    const why = this.causeOf(id); if (why) entry.why = why;
     if (extra) Object.assign(entry, extra);
+    this.fresh.push(entry); this.weight = { id, day: this.d, entry, happiness: 0, stress: 0 }; this.felt.push(this.weight);
     const list = this.eventLog.get(this.d);
     if (list) list.push(entry); else this.eventLog.set(this.d, [entry]);
     s.count[ID[id]]++;
     s.last[ID[id]] = this.d; if (HURTS.has(id)) s.hurt = this.d;
     const fx = FX[id];
-    if (fx) for (let i = 0; i < fx.length; i += 2) s[fx[i]] = clamp(s[fx[i]] + fx[i + 1], 0, 100);
+    if (fx) for (let i = 0; i < fx.length; i += 2) { s[fx[i]] = clamp(s[fx[i]] + fx[i + 1], 0, 100); if (fx[i] in this.weight) this.weight[fx[i]] += fx[i + 1]; }
     this.dirty = true;
     THEN[id]?.(this, entry);
     return entry;
@@ -1352,6 +1398,116 @@ class Life {
 
   /** Attach a person to the entry a hazard has just logged. */
   tag(personId) { const l = this.eventLog.get(this.d); l[l.length - 1].personId = personId; }
+
+  // ── How one thing leads to another (stories.js) ─────────────────────────────
+
+  /** What made this happen, as far as the model knows: { id, day, personId } or null. */
+  causeOf(id) {
+    const s = this.s, d = this.d; let best = null;
+    for (const [cause, days] of CAUSES[id] || []) { const day = s.last[ID[cause]]; if (d - day <= days && (!best || day > best.day)) best = { id: cause, day }; }
+    if (id === 'addiction_onset' && s.depressed) best = { id: 'depression_episode', day: s.last[ID.depression_episode] };
+    const after = AFTER[id]; if (after && !s.count[ID[id]]) best = { id: after, day: s.last[ID[after]] };
+    const over = OVER[id] && s.kept[OVER[id].kind][OVER[id].theme]; if (over) return { id: over.event, day: over.day, mark: over.id, ...(over.personId && { personId: over.personId }) };
+    const bad = DRIVEN[id];
+    if (!best && bad && (bad[0] === 'stress' ? s.stress > bad[1] : s.happiness < bad[1])) {
+      let top = 2; this.felt = this.felt.filter(x => d - x.day < 500);
+      for (const x of this.felt) { const v = (bad[0] === 'stress' ? x.stress : -x.happiness) * Math.exp((x.day - d) * 0.006); if (v > top) { top = v; best = { id: x.id, day: x.day, personId: x.entry.personId }; } }
+    }
+    if (!best || best.personId) return best;
+    const p = this.eventLog.get(best.day)?.find(x => x.id === best.id)?.personId; return p ? { ...best, personId: p } : best;
+  }
+
+  /** At the end of a day with events: what they do to people, and what stays. */
+  settle() {
+    const { s, d } = this; if (!this.fresh.length) return; const today = this.fresh; this.fresh = [];
+    for (const e of today) {
+      const p = e.personId && this.people.get(e.personId);
+      if (p && TIES[e.id]) (p.ties ||= []).push({ id: e.id, day: d, v: TIES[e.id][0] });
+      if (!s.alive) continue;
+      if (MADE[e.id] && this.heirlooms.length < 3 && !this.heirlooms.some(x => x.kind === MADE[e.id][0])) { const [kind, what] = MADE[e.id], x = { kind, name: `${this.name.first}'s ${what}`, made: true, history: [] }; this.heirlooms.push(x); s.kept.held.push(x); this.thing(null, x, `made by ${this.name.first}, at ${Math.floor(s.y)}`, 'star'); }
+      if (e.id === 'learn_swim' && s.kept.fear.water) this.face('water', 'fear');
+      const over = OVER[e.id]; if (over) this.face(over.theme, over.kind);
+      if (/_death$/.test(e.id) && p && !p.species) this.grieve(e, p);
+      if (this.marks.length >= 11) continue;
+      for (const m of MARKS) {
+        if (!m.on.test(e.id) || s.y < m.ages[0] || s.y > m.ages[1] || this.marks.some(x => x.id === m.id) || e.id === 'family_member_death' && !/^(mother|father)$/.test(p.role)) continue;
+        if (m.chance < 0.9 && d - (this.marks.at(-1)?.day ?? -1e9) < 400 || m.pull < 0 && [s.hobby, s.hobby2].some(h => h && inTheme(m.theme, HOBBY[h].id))) continue;      // whose whole life is swimming gets back in the next day
+        if (makeNpcRng(this.seed ^ hash(m.id))() < m.chance) this.mark(m, e, e.personId);
+      }
+    }
+    if (d % 50 === 0) this.felt = this.felt.filter(x => d - x.day < 500);
+  }
+
+  mark(m, e, personId) {
+    const s = this.s, x = { id: m.id, day: this.d, event: e.id, theme: m.theme, pull: m.pull, moves: m.moves, text: m.text, recall: m.recall, faced: null }; if (personId) x.personId = personId;
+    this.marks.push(x); e.mark = m.id; shift(this.traits, m.moves, s.y);
+    if (m.pull < 0) s.kept[m.id.startsWith('grief') ? 'grief' : 'fear'][m.theme] = x; this.draw(); this.dirty = true;
+  }
+  /** It is over: they went back. */
+  face(theme, kind) { const s = this.s, x = s.kept[kind][theme]; if (!x) return; x.faced = this.d; delete s.kept[kind][theme]; shift(this.traits, OVERCOME, s.y); this.draw(); }
+  draw() {
+    this.drawn.fill(1); for (const m of this.marks) if (m.theme && m.pull > 0) for (const i of THEME_OF[m.theme]) this.drawn[i] = 2;
+    for (const m of this.marks) if (m.pull < 0 && m.faced === null) for (const i of THEME_OF[m.theme]) this.drawn[i] = 0;
+  }
+  /** Somebody died. What the star did most in those years is not done any more; and what was not said stays. */
+  grieve(e, p) {
+    const s = this.s, d = this.d, r = makeNpcRng(p.seed ^ 0x9e11);
+    if (p.ties && tieOn(p, d) < GRUDGE && s.y > 16) { const w = tieWhy(p, d); this.at(d + 12, () => { if (!s.dementia) this.log('unsaid', p.id, { why: { id: w?.id ?? e.id, day: w?.day ?? d, personId: p.id } }); }); }
+    if (s.y < 12 || /grand/.test(p.role) || r() > 0.55 || this.marks.some(m => m.id.startsWith('grief_'))) return;
+    let top = null, most = 2.5; for (const k in GOOD_TIMES) { let n = 0; for (const [day, l] of this.eventLog) if (day > d - 12 * YEAR && day > (p.metOnDay ?? p.birthDay)) for (const x of l) if (GOOD_TIMES[k].has(x.id)) n += k === 'music' || k === 'water' ? 0.45 : 1; if (n > most && !s.kept.fear[k] && ![s.hobby, s.hobby2].some(h => h && inTheme(k, HOBBY[h].id))) { most = n; top = k; } }
+    if (top) this.mark(GRIEF[top], e, p.id);
+  }
+
+  // ── Who, for a story ────────────────────────────────────────────────────────
+
+  closest(rng) { const s = this.s; return this.people.get(weighted(rng, s.friends, id => Math.exp(tieOn(this.people.get(id), this.d) / 20))); }
+  owed() { const s = this.s; return s.kept.owes.find(o => this.d - o.day > 250 && s.friends.includes(o.id)); }
+  /** The one of this kind who fits the part, or null. */
+  somebody(kind) {
+    const d = this.d, age = p => (d - p.birthDay) / YEAR, ok = (p, a, b) => p && p.birthDay <= d && !(p.metOnDay > d) && p.deathDay > d + 1 && age(p) >= a && age(p) <= b, P = this.people;
+    if (kind === 'parent') return this.elders.find(p => ok(p, 18, 90) && !(p.livesApartSince <= d)) ?? null;
+    if (kind === 'grandparent') return ['maternal_grandmother', 'paternal_grandmother', 'maternal_grandfather', 'paternal_grandfather'].map(id => P.get(id)).find(p => ok(p, 40, 92)) ?? null;
+    if (kind === 'heir') return this.kidList.filter(p => ok(p, 16, 99)).sort((a, b) => tieOn(b, d) - tieOn(a, d) || a.birthDay - b.birthDay)[0] ?? null;
+    return (kind === 'grandchild' ? this.grandList : this.kidList).find(p => ok(p, kind === 'grandchild' ? 5 : 4, kind === 'grandchild' ? 24 : 11)) ?? null;
+  }
+
+  // ── Heirlooms ───────────────────────────────────────────────────────────────
+
+  planHeirloom(r) {
+    if (r() > 0.88) return; const P = this.people, kinds = Object.keys(HEIRLOOMS), kind = pick(r, kinds), [what, origins] = HEIRLOOMS[kind];
+    const owner = P.get(pick(r, ['maternal_grandmother', 'maternal_grandfather', 'paternal_grandmother', 'paternal_grandfather'])), heir = P.get(owner.id.startsWith('maternal') ? 'mother' : 'father'), got = owner.birthDay + Math.round((17 + r() * 14) * YEAR);
+    const x = { kind, name: `${owner.name.first}'s ${what}`, history: [{ day: got, holder: owner.id, text: `${owner.name.first} had it first: ${pick(r, origins)}` }] }, mine = r(), early = r(); this.heirlooms.push(x);
+    const toStar = (p, how) => { if (this.holder(x) !== p.id || this.terminal) return; const e = this.log('heirloom_given', p.deathDay > this.d ? p.id : null, p.deathDay > this.d ? null : { from: p.id }); this.s.kept.held.push(x); this.thing(e, x, how, 'star'); };
+    const pass = (p, next) => {                 // the owner dies: the star, or the next in line
+      const s = this.s; if (this.holder(x) !== p.id) return;
+      const sib = this.household.find(q => q.role.startsWith('sibling') && q.birthDay < this.d - 16 * YEAR && q.deathDay > this.d + 40);
+      if (next && (s.y < 9 || mine > 0.45)) return this.thing(null, x, `it went to ${next.name.first} when ${p.name.first} died`, next.id);
+      this.at(this.d + 20 + Math.round(r() * 25), () => {
+        if (!next && sib && mine > 0.72 && s.y > 15) { const e = this.log('heirloom_gone', sib.id, { why: { id: 'family_member_death', day: p.deathDay, personId: p.id } }); return this.thing(e, x, `${sib.name.first} took it after ${p.name.first} died`, sib.id); }
+        toStar(p, `it came to ${this.name.first} when ${p.name.first} died`);
+      });
+    };
+    if (owner.deathDay > 0) this.at(owner.deathDay, () => pass(owner, heir.deathDay > this.d ? heir : null));
+    else x.history.push({ day: owner.deathDay, holder: heir.id, text: `it went to ${heir.name.first} when ${owner.name.first} died` });
+    this.at(heir.deathDay, () => pass(heir, null));
+    if (early < 0.3) this.at(18 * YEAR + Math.round(r() * 12 * YEAR), () => { const p = P.get(this.holder(x)); if (p && p.deathDay > this.d + 2 && (p === heir || p === owner)) toStar(p, `${p.name.first} gave it to ${this.name.first}, and did not say much`); });
+  }
+  holder(x) { return x.history.at(-1).holder; }
+  /** Something happened to a thing. */
+  thing(e, x, text, holder) { x.history.push({ day: this.d, holder, text }); if (e) { e.thing = x.name; e.kind = x.kind; } }
+  loseThing(x, e) { const s = this.s; s.kept.held.splice(s.kept.held.indexOf(x), 1); x.lostOn = this.d; s.kept.missing.push(x); this.thing(e, x, `lost, when ${this.name.first} was ${Math.floor(s.y)}`, 'lost'); }
+  findThing(e) { const s = this.s, x = s.kept.missing.shift(), p = e.personId && this.people.get(e.personId); e.why = { id: 'heirloom_lost', day: x.lostOn }; s.kept.held.push(x); const n = Math.round((this.d - x.lostOn) / YEAR); this.thing(e, x, `found again${p ? ` by ${p.name.first}` : ''}, after ${n < 2 ? 'more than a year' : `${n} years`}`, 'star'); }
+  /** Nobody is there for it after all: it never happened. */
+  undo(e) { const l = this.eventLog.get(this.d); l.splice(l.indexOf(e), 1); if (!l.length) this.eventLog.delete(this.d); this.s.count[ID[e.id]]--; this.fresh.splice(this.fresh.indexOf(e), 1); }
+  passOn(e, kind) {
+    const s = this.s, x = s.kept.held[0], p = this.somebody(kind); if (!p) return this.undo(e);
+    e.personId = p.id; s.kept.held.shift(); this.thing(e, x, `${this.name.first} gave it to ${p.name.first}, and told the whole story`, p.id);
+  }
+  /** The last page: who has the things now. */
+  leaveThings() {
+    const s = this.s, ok = p => p.deathDay > this.d && !(p.metOnDay > this.d) && p.birthDay <= this.d, p = this.kidList.find(ok) ?? this.grandList.find(ok) ?? this.household.find(ok) ?? s.friends.map(id => this.people.get(id)).find(ok);
+    for (const x of s.kept.held) this.thing(null, x, p ? `${this.name.first} kept it to the last day. ${p.name.first} has it now` : `${this.name.first} kept it to the last day. It is in our prop store now`, p?.id ?? 'gone');
+  }
 
   // ── People ──────────────────────────────────────────────────────────────────
 
@@ -1479,7 +1635,7 @@ class Life {
     if (broke < 0.16) on(brokeAt, () => { if (both()) this.log('parent_job_loss'); });
     for (const p of this.household) if (p.role.startsWith('sibling')) {
       const wed = r(), wedAge = 23 + (r() + r()) * 7, kids = Math.floor(r() * 3), first = wedAge + 1 + r() * 3, step = 2 + r() * 2, alive = fn => () => { if (p.deathDay > this.d && s.y > 1.5 && !s.dementia) fn(); };
-      if (wed < 0.62) this.at(p.birthDay + wedAge * YEAR, alive(() => this.log('sibling_wedding', p.id)));
+      if (wed < 0.62) this.at(p.birthDay + wedAge * YEAR, alive(() => { if (s.feudSib !== p.id) return this.log('sibling_wedding', p.id); const w = tieWhy(p, this.d); this.log('empty_chair', p.id, w && { why: { id: w.id, day: w.day, personId: p.id } }); }));
       for (let k = 0; k < kids; k++) this.at(p.birthDay + (first + k * step) * YEAR, alive(() => this.log('niece_nephew_born', p.id)));
     }
     const told = 15 + r() * 9; if (s.sameSex) on(told, () => this.log('coming_out'));
@@ -1565,6 +1721,7 @@ class Life {
     const s = this.s, x = HOBBY[h], c = this.climate, sea = c.region === 'coast';
     if (s.y < x.from || s.y > x.to - (x.to > 99 ? 0 : 6) && s.y > x.from + 10 || x.physical && s.disabled || s.wealthLevel < x.cost || has(s, h)) return 0;
     let w = 0.15 + liking(this.traits, x.likes) ** 2 * 2.4;
+    for (const k in s.kept.fear) if (inTheme(k, x.id)) return 0;
     if (x.climate === 'cold') w *= s.climate.snow >= 1 ? 1.8 : s.wealthLevel > 60 ? 0.35 : 0;
     if (x.climate === 'warm') w *= !sea || c.id === 'nordic' ? 0 : s.warm || c.id === 'mediterranean' ? 2.4 : 0.8;
     if (x.climate === 'wet') w *= c.id === 'desert' ? 0 : sea ? 1.8 : 1;
@@ -1908,9 +2065,9 @@ class Life {
   }
 
   loseFriend(rng, e) {
-    const s = this.s, p = this.people.get(pick(rng, s.friends));
-    e.personId = p.id;
-    e.cause = rng() < 0.65 ? 'drifted' : 'moved';
+    const s = this.s, p = this.people.get(weighted(rng, s.friends, id => Math.exp(-tieOn(this.people.get(id), this.d) / 16)));      // whom one is close to stays
+    e.personId = p.id; const w = tieOn(p, this.d) < GRUDGE ? tieWhy(p, this.d) : null;
+    e.cause = w ? 'quarrel' : rng() < 0.65 ? 'drifted' : 'moved'; if (w) e.why = { id: w.id, day: w.day, personId: p.id };
     if (e.cause === 'moved') e.place = pick(rng, PLACES.filter(x => x !== this.places.at(-1).name));
     this.dropFriend(p, e.cause);
   }
@@ -1920,7 +2077,7 @@ class Life {
     const s = this.s;
     s.lostFriends = s.lostFriends.filter(id => this.people.get(id).deathDay > this.d);
     if (!s.lostFriends.length) { this.eventLog.get(this.d).at(-1).id = 'gain_friend'; return this.gainFriend(); }
-    const i = Math.floor(rng() * s.lostFriends.length), p = this.people.get(s.lostFriends.splice(i, 1)[0]);
+    const i = s.lostFriends.indexOf(weighted(rng, s.lostFriends, id => Math.exp(tieOn(this.people.get(id), this.d) / 25))), p = this.people.get(s.lostFriends.splice(i, 1)[0]);
     delete p.lostOnDay; delete p.leftOnDay; delete p.lostCause;
     p.spans.push([this.d, null]);
     s.friends.push(p.id);
@@ -1966,7 +2123,7 @@ class Life {
   }
 
   die(cause) {
-    this.s.alive = false;
+    this.s.alive = false; this.leaveThings();
     this.deathDay = this.d;
     this.causeOfDeath = cause;
     this.log('premature_death', null, { cause });
@@ -1995,6 +2152,7 @@ class Life {
     for (const p of this.kidList) if (p.deathDay > d) { const a = (d - p.birthDay) / YEAR; if (a > 0.3 && a < 11) s.kidSmall = p.id; else if (a > 12 && a < 24) s.kidTeen = p.id; }
     for (const p of this.grandList) if (p.deathDay > d) { const a = (d - p.birthDay) / YEAR; if (a > 3 && a < 17) s.kidGrand = p.id; }
     if (s.feudSib && this.people.get(s.feudSib).deathDay <= d) s.feudSib = null;
+    s.kept.sour = null; let low = GRUDGE; for (const id of s.friends) { const p = this.people.get(id); if (p.ties) { const v = tieOn(p, d); if (v < low) { low = v; s.kept.sour = id; } } }
     for (const p of this.household) if (p.role.startsWith('sibling') && p.deathDay > d + REFRESH && d - p.birthDay > 17 * YEAR) s.sib = p.id;
     for (const p of this.elders) if (p.deathDay > d && p.livesInSince === undefined && p.leftOnDay === undefined && d - p.birthDay > 75 * YEAR) s.oldParent = p.id;
 
@@ -2093,11 +2251,11 @@ class Life {
       this.near = [];
       HAZARDS.forEach((h, i) => { if (h.from < age + 1 && h.to >= age && !(h.once && s.count[h.idx])) this.near.push(i); });
     }
-    const { near, boost, cum, live } = this, { count, last } = s;
+    const { near, boost, drawn, cum, live } = this, { count, last } = s;
     for (let j = 0; j < near.length; j++) {
       const i = near[j], idx = H_IDX[i];
       if (H_ONCE[i] && count[idx] > 0 || d - last[idx] < H_GAP[i] || y < H_FROM[i] || y > H_TO[i]) continue;
-      const r = RATES[i](s, t) * boost[i];
+      if (!drawn[i]) continue; const r = RATES[i](s, t) * boost[i] * drawn[i];
       if (r > 0) { total += r / YEAR; cum[n] = total; live[n++] = i; }
     }
     return total;
@@ -2112,7 +2270,7 @@ class Life {
     let total = 0;
     for (let d = 0; s.alive;) {
       this.setDay(d);
-      if (this.busy[d]) for (const fn of this.agenda.get(d)) { if (s.alive) fn(); }
+      if (this.busy[d]) { for (const fn of this.agenda.get(d)) { if (s.alive) fn(); } this.settle(); }
       if (d === END_OF_SHOW && s.alive) this.die('old age');
       if (!s.alive) { packState(this.buf, d * FIELDS, s); break; }
 
@@ -2130,7 +2288,7 @@ class Life {
       const hit = this.glide(d, end, total);
       if (hit < 0) { d = end; continue; }
       this.setDay(hit);
-      this.happen(makeRng(this.seed, hit));
+      this.happen(makeRng(this.seed, hit)); this.settle();
       packState(this.buf, hit * FIELDS, s);
       d = hit + 1;
     }
@@ -2188,12 +2346,14 @@ class Life {
  *   goals:    Array<{ id, name, icon, setDay, doneDay, droppedDay }>,   // 1-4; at most one of the two dates is set
  *   quirks:   Array<{ id, name }>,  // two or three, for life
  *   countries: string[],            // visited, in order
+ *   marks:    Array<{ id, day, event, personId?, theme, pull, moves, text, recall, faced }>,   // what they never forget; traitsOn(life, day) in stories.js
+ *   heirlooms: Array<{ kind, name, made?, history: [{ day, holder, text }] }>,                // holder: 'star', 'lost', 'gone' or a person id
  *   collects: string,               // what a collector here collects
  * }}
  */
 /** `who` = { first, last, sex, known }: the star's name and sex when somebody chose them (names.js); the family takes the last name. */
 export function simulateLife(masterSeed, who) {
   const l = new Life(masterSeed, who).run();
-  return { masterSeed, traits: l.traits, buf: l.buf, eventLog: l.eventLog, people: l.people, deathDay: l.deathDay, causeOfDeath: l.causeOfDeath,
+  return { masterSeed, traits: l.born, marks: l.marks, heirlooms: l.heirlooms, buf: l.buf, eventLog: l.eventLog, people: l.people, deathDay: l.deathDay, causeOfDeath: l.causeOfDeath,
     name: l.name, jobs: l.jobs, places: l.places, goals: l.goals, quirks: l.quirks, countries: l.seen.countries, collects: l.collects, parentWealth: l.s.parentWealth };
 }

@@ -8,6 +8,8 @@
 //   after=ID:FROM-TO (only after that one, FROM to TO years later: this is how one thing leads to another).
 // A scene: Label @place pose slot:length cast,cast   (slot 0 is 06:00, four slots an hour).
 // Everybody has favourites (taste): what somebody loves comes back every year or two, what they do not care for hardly ever happens.
+import { STORY_ROWS } from './stories.js';
+
 const ROWS = `
 // ── Small people ──
 tadpoles | Tadpoles | childhood | 🐸 | 1 | 4-10 | .16 | once mild dry | Eleven tadpoles move into a jam jar, and {name} names them all | Eleven of them, all called Steve @river think 38:4 parent ; The jar on the window sill @home/kitchen think 46:1 parent | hap4 kno2
@@ -205,17 +207,16 @@ sea_in_winter | The Sea in Winter | leisure | 🌊 | 1 | 55-97 | .07 | gap=2 win
 give_away | Things With Names on Them | family | 🎁 | 1 | 70-97 | .05 | once kids | {name} gives things away while they can still be explained | This one was at sea @home/attic talk 32:6 children,grandchild | hap6 bond6 pur3
 `;
 
-const COND = new Set('once dry clear warm snow windy summer winter mild O C E A N I free school work retired couple kids grandkids pet friends car rich'.split(' '));
+const COND = new Set('once dry clear warm snow windy summer winter mild O C E A N I free school work retired couple kids grandkids pet friends car rich fate story'.split(' '));
 const FXK = /^([a-z]+)(-?\d+)$/;
-export const ADVENTURES = Object.freeze(ROWS.split('\n').filter(l => l.trim() && !l.startsWith('//')).map(line => {
+export const ADVENTURES = Object.freeze((ROWS + STORY_ROWS).split('\n').filter(l => l.trim() && !l.startsWith('//')).map(line => {
   const c = line.split(' | ').map(x => x.trim()); if (c.length !== 11) throw new Error(`adventures.js: ${c.length} columns in "${c[0]}"`);
   const [id, name, category, icon, tone, ages, rate, cond, headline, scenes, fx] = c, is = new Set(), a = { id, name, category, icon, tone: +tone, ages: ages.split('-').map(Number), rate: +rate, headline, is, gap: 2 };
-  for (const w of cond.split(' ').filter(Boolean)) { const [k, v] = w.split('='); if (k === 'gap') a.gap = +v; else if (k === 'hobby') a.hobby = v.split(',').map(Number); else if (k === 'after') { const [i, y] = v.split(':'); a.after = { id: i, from: +y.split('-')[0], to: +y.split('-')[1] }; } else if (COND.has(k)) is.add(k); else throw new Error(`adventures.js: ${id}: ${k}?`); }
+  for (const w of cond.split(' ').filter(Boolean)) { const [k, v] = w.split('='); if (k === 'gap') a.gap = +v; else if (k === 'hobby') a.hobby = v.split(',').map(Number); else if (k === 'after') { const [i, y] = v.split(':'); a.after = { id: i, from: +y.split('-')[0], to: +y.split('-')[1] }; } else if (k === 'who') a.who = v; else if (k === 'fear' || k === 'grief') { const [i, y] = v.split(':'); a.over = { kind: k, theme: i, from: +y.split('-')[0], to: +y.split('-')[1] }; } else if (COND.has(k)) is.add(k); else throw new Error(`adventures.js: ${id}: ${k}?`); }
   a.scenes = scenes.split(' ; ').map((x, i) => { const m = /^(.+) @(\S+) (\w+) (\d+):(\d+) ?(\S*)$/.exec(x); if (!m) throw new Error(`adventures.js: ${id}: ${x}`); return { id: id + ['', '_then', '_last'][i], label: m[1], location: m[2], pose: m[3], at: +m[4], dur: +m[5], cast: m[6] ? m[6].split(',') : [] }; });
   if (!is.has('kids')) for (const x of a.scenes) x.cast.sort((p, q) => p.startsWith('child') - q.startsWith('child'));      // children come along if there are any
   a.fx = Object.fromEntries(fx.split(' ').map(x => { const m = FXK.exec(x); if (!m) throw new Error(`adventures.js: ${id}: ${x}`); return [m[1], +m[2]]; }));
   return Object.freeze(a);
 }));
-export const ADVENTURE = Object.freeze(Object.fromEntries(ADVENTURES.map(a => [a.id, a])));
 /** How much this person likes it: 0.03 (not for me), 0.6, or 2.1 (every chance there is). Fixed for life. */
 export function taste(seed, id) { let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b); for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0xc2b2ae35) ^ h >>> 13; h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = Math.imul(h ^ h >>> 12, 0x297a2d39); const u = ((h ^ h >>> 15) >>> 0) / 4294967296; return u < 0.55 ? 0.03 : u < 0.88 ? 0.6 : 2.1; }

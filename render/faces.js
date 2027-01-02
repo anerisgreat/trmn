@@ -27,8 +27,6 @@ export function acquireFace(p, expr = 'neutral', blink = false, mouth = 0) {
   return { key, tex: e.tex };
 }
 export function releaseFace(key) { const e = cache.get(key); if (e && e.refs > 0) e.refs--; }
-export function disposeFaces() { for (const [k, v] of cache) if (!v.refs) { v.tex.dispose(); cache.delete(k); } }
-export const faceCacheSize = () => cache.size;
 
 function drawFace(g, p, expr, blink, mouth) {
   const baby = p.age < 3, ink = 0x2a1d1c;

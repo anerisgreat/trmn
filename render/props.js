@@ -81,11 +81,6 @@ export function tv({ w = 1.2, on = true } = {}) { return group(box(w, w * 0.58, 
 export function rug({ w = 2.6, d = 1.7, color = PAL.coral, edge = PAL.cream } = {}) { return group(slab(w, d, edge, 0, 0.018, 0), slab(w - 0.2, d - 0.2, color, 0, 0.024, 0)); }
 export function bench({ w = 1.6, color = PAL.oak } = {}) { return group(box(w, 0.06, 0.45, color, 0, 0.42, 0), box(w, 0.3, 0.05, color, 0, 0.58, -0.22), box(0.07, 0.9, 0.42, PAL.char, -w / 2 + 0.12, 0, -0.02), box(0.07, 0.9, 0.42, PAL.char, w / 2 - 0.12, 0, -0.02)); }
 export function streetLamp({ h = 3.4, on = false } = {}) { return group(cyl(0.05, 0.08, h, PAL.char, 0, 0, 0, 6), box(0.6, 0.06, 0.08, PAL.char, 0.25, h, 0), box(0.32, 0.1, 0.18, PAL.glow, 0.42, h - 0.1, 0, { glow: on ? 1.3 : 0.1 })); }
-export function carBody({ color = PAL.coral } = {}) {
-  const g = group(box(3.6, 0.55, 1.6, color, 0, 0.35, 0), box(1.9, 0.5, 1.42, tint(color, 0.05), -0.15, 0.9, 0), box(1.7, 0.36, 1.46, PAL.navy, -0.15, 0.95, 0), box(0.06, 0.14, 1.2, PAL.butter, 1.8, 0.6, 0, { glow: 0.5 }), box(0.06, 0.12, 1.2, PAL.wine, -1.8, 0.62, 0));
-  for (const x of [-1.15, 1.15]) for (const z of [-0.78, 0.78]) { const w = cyl(0.33, 0.33, 0.2, PAL.ink, x, 0.33, z - 0.1, 10); w.rotation.x = Math.PI / 2; g.add(w); }
-  return g;
-}
 export function house({ w = 4, d = 3, h = 2.4, wall = PAL.cream, roof = PAL.brick, lit = false } = {}) {
   const win = (x, y) => group(box(0.8, 0.8, 0.04, PAL.white, x, y, d / 2 + 0.02), box(0.66, 0.66, 0.04, lit ? PAL.glow : PAL.sky, x, y + 0.07, d / 2 + 0.04, { glow: lit ? 1 : 0.2 }));
   return group(box(w, h, d, wall), prism(w + 0.4, h * 0.6, d + 0.5, roof, 0, h, 0), box(0.4, 1, 0.4, tint(roof, -0.08), w * 0.28, h + 0.4, -0.3), box(0.75, 1.6, 0.06, PAL.teal, 0, 0, d / 2 + 0.03), win(-w * 0.3, 0.9), win(w * 0.3, 0.9));

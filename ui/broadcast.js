@@ -1,22 +1,25 @@
 // broadcast.js — what makes it television: the hosts and their recap, the strip of news at the bottom, a picture to send.
-import { makeRng, ageAt, num, esc, sceneOfEvent, scheduleFor, slotToTime, forecast, dateOf } from './data.js';
-import { channelAt, slotNow, archive } from './live.js';
+import { makeRng, ageAt, num, esc, sceneOfEvent, scheduleFor, slotToTime, dateOf } from './data.js';
+import { channelAt, archive } from './live.js';
 import { biography, status, highlights, goodbyes } from './biography.js';
 import { makeHosts } from './quips.js';
+import { newsStrip } from './news.js';
 import { readTime } from './captions.js';
 import { castLife } from './data.js';
 import { occasion, birthdayLines } from './occasions.js';
-import { ADS, sponsorOf } from './adverts.js';
+import { ADS } from './adverts.js';
 import { ceremony, awardWeek } from './awards.js';
 import { onSale, dressed } from '../render/sets/studio.js';
 
 const HOSTS = [{ name: 'Dot', who: { age: 46, male: false, seed: 5201 } }, { name: 'Gus', who: { age: 63, male: true, seed: 5202 } }];
 // in days on air, 36 or 37 of them are a year of the life (see episodes), and how many highlights each has
 export const RANGES = [['days', 'Yesterday', 1, 4], ['week', 'Last week', 7, 5], ['year', 'Last year', 37, 8], ['ten', 'Last ten years', 365, 10], ['all', 'Whole life', Infinity, 10]];
+const CRAWL = 13000;                                                  // ms for one line of the strip
+const PAD = 16;                                                       // left and right of the text in the strip (style.css)
 const HELP = { scheduleFor, sceneOfEvent, dateOf };
 
 export function makeBroadcast({ $, store, director, audio, captions, backstage, still, now, resume, hold, judges = async () => [] }) {
-  const pickOf = r => a => a[(r() * a.length) | 0]; let run = 0, life = null, crawlN = 0, extra = [], before = null;
+  const pickOf = r => a => a[(r() * a.length) | 0]; let run = 0, life = null, crawlN = 0, extra = [], before = null, crew = null;      // crew: the life that the studio belongs to
   let hurry = () => {}, skipping = false;      // the advert can be skipped on its own
   const wait = (s, me) => new Promise((ok, no) => { if (skipping) return no(new Error('skipped')); const t = setTimeout(() => me === run ? ok() : no(new Error('stopped')), s * 1000); hurry = () => { clearTimeout(t); no(new Error('skipped')); }; });
   const seenAll = () => { try { return JSON.parse(store.get('seen')) || {}; } catch { return {}; } }, keyOf = l => `${l.channel.name}|${l.channel.start}`      /* by date: a season that starts over has not been seen */;
@@ -59,7 +62,7 @@ export function makeBroadcast({ $, store, director, audio, captions, backstage, 
     const s = director.stageNow, a = s?.loc === 'show/studio' ? [s.main, s.partner][k] : null, d = Math.max(audio.playSpeech(buf, 1), readTime(text), seconds);
     captions.show(h.name + ':', text, d); if (a) { a.saying = true; a.c.say(true); } await wait(d, me).finally(() => { if (a) { a.saying = false; a.c.say(false); } });
   }
-  const studio = (decor = '') => { dressed.decor = decor; director.show({ life: backstage(), day: 12000, slot: 58, hour: 21, weather: 'clear', tone: 0, entry: { sceneId: 'studio_alone', location: 'show/studio', pose: 'sit', cast: ['extra:host1', 'extra:host2'], absent: true, slot: 58, duration: 4 } }); };
+  const studio = (decor = '') => { dressed.decor = decor; director.show({ life: crew, day: 12000, slot: 58, hour: 21, weather: 'clear', tone: 0, entry: { sceneId: 'studio_alone', location: 'show/studio', pose: 'sit', cast: ['extra:host1', 'extra:host2'], absent: true, slot: 58, duration: 4 } }); };
   /** The running order. A whole life has its chapters among the highlights, and ends with how things stand. The others are for people who know the star: highlights, and whom they missed saying goodbye to. */
   function programme(range) {
     const c = channelAt(life, now()), over = c.state === 'over', aired = archive(life), k = over ? aired.length - 1 : aired.indexOf(c.day)      /* the last day is told by status() */, done = k > 0 ? aired.slice(0, k) : aired.slice(0, 1), last = done.at(-1), set = RANGES.find(r => r[0] === range);
@@ -75,7 +78,7 @@ export function makeBroadcast({ $, store, director, audio, captions, backstage, 
   const SKIP = '<button data-skip>Skip</button>', card = (tab, big, small = 'with Dot and Gus') => band(tab, `<p>${esc(big)}</p><small>${esc(small)}</small>${SKIP}`, 'chyron');
   /** Runs one show: takes the picture, plays it, gives the picture back. */
   async function onDesk(name, play) {
-    const me = ++run; skipping = false; hold(); unband(); captions.clear(); director.lose();
+    const me = ++run; skipping = false; hold(); unband(); captions.clear(); director.lose(); crew = await backstage(); if (me !== run) return;
     try { await play(me, async (lines, fill = t => t) => { for (const [i, t] of lines.entries()) await speak(i % 2, fill(t), me); }); if (me === run) stop(true); } catch (e) { if (e.message !== 'stopped') { console.warn(name + ':', e); if (me === run) stop(true); } }
   }
   const desk = async (decor, me) => { studio(decor); await staged(me); director.speaking = true; director.camLen = 1e9; };
@@ -84,7 +87,7 @@ export function makeBroadcast({ $, store, director, audio, captions, backstage, 
   async function advert(me, r) {
     const had = heard(), fresh = ADS.filter(a => !had.includes(a.id)), ad = pickOf(r)(fresh); store.set('adverts', JSON.stringify([...had, ad.id].slice(-(ADS.length - 40)))); onSale.ad = ad; skipping = false; captions.show();
     try {
-      director.show({ life: backstage(), day: 12000 + ADS.indexOf(ad) * 7      /* another day, another presenter */, slot: 24, hour: 13, weather: 'clear', tone: 2, entry: { sceneId: 'advert_alone', location: 'show/advert', pose: ad.pose, cast: ['extra:' + ad.who], absent: true, slot: 24, duration: 4 } }); director.speaking = false;
+      director.show({ life: crew, day: 12000 + ADS.indexOf(ad) * 7      /* another day, another presenter */, slot: 24, hour: 13, weather: 'clear', tone: 2, entry: { sceneId: 'advert_alone', location: 'show/advert', pose: ad.pose, cast: ['extra:' + ad.who], absent: true, slot: 24, duration: 4 } }); director.speaking = false;
       band('Advert', `<p>${esc(ad.title)}</p><small>${esc(ad.small)}</small><button data-skip="ad">Skip</button>`, 'chyron'); await staged(me); director.camLen = 1e9; await wait(0.8, me);
       for (const [i, t] of ad.say.entries()) { if (i && i === ad.say.length - 1) director.cut(Math.max(1, director.stageNow?.cams?.findIndex(c => c.name === 'PACK SHOT') ?? 1)); await speak(i % 2, t, me, 2.2); } await wait(1, me);
     } catch (e) { if (e.message !== 'skipped') throw e; } finally { skipping = false; }
@@ -119,7 +122,7 @@ export function makeBroadcast({ $, store, director, audio, captions, backstage, 
     const talk = async lines => { for (const [k, t] of lines) await speak(k, t, me); };
     // a long one has an advert in the middle, never next to something sad
     const calm = x => x && (x.tone ?? 0) > -2 && x.bio !== 'goodbye', pause = list.length >= 7 && !quiet() ? list.findIndex((x, i) => i >= (list.length >> 1) - 1 && i < list.length - 1 && calm(x) && calm(list[i + 1])) : -1;
-    hold(); unband(); captions.clear(); director.lose(); const name = life.name.first, title = all ? `The ${name} story` : range === 'since' ? 'While you were away' : RANGES.find(x => x[0] === range)[1];
+    hold(); unband(); captions.clear(); director.lose(); crew = await backstage(); if (me !== run) return; const name = life.name.first, title = all ? `The ${name} story` : range === 'since' ? 'While you were away' : RANGES.find(x => x[0] === range)[1];
     try {
       studio(); await staged(me); director.speaking = true; director.camLen = 1e9;
       band(title, `<p>${esc(life.fullName)}</p><small>with Dot and Gus</small><button data-skip>Skip</button>`, 'chyron');
@@ -128,7 +131,7 @@ export function makeBroadcast({ $, store, director, audio, captions, backstage, 
         director.show({ life, day: x.day, slot: x.entry.slot, entry: x.entry, tone: x.tone }); await staged(me); director.speaking = false;
         const d = dateOf(life, x.day), single = !all && new Set(list.filter(y => !y.bio).map(y => y.day)).size === 1; band(x.tab || (single ? slotToTime(x.entry.slot) : x.day < 365 ? 'The first year' : `Age ${ageAt(x.day)}`), `<p>${esc(x.title || x.text)}</p><small>${esc(x.small ?? `${d.name} ${d.date}`)}</small><button data-skip>Skip</button>`, 'chyron');
         await wait(x.bio ? 0.8 : 1.6, me);
-        if (x.lines) for (const [k, t] of x.lines) await speak(k, t, me, 2.4); else { const q = dots.about(x, i % 2); for (const [k, t] of q) await speak(k, t, me, q.length > 1 ? 1.8 : 3.4); }
+        if (x.lines) for (const [k, t] of x.lines) await speak(k, t, me, 2.4); else { const q = dots.about(x, i % 2); for (const [k, t] of q) await speak(k, t, me, q.length > 1 ? 1.8 : 3.4); if (x.note) await speak((i + q.length) % 2, x.note, me, 2.6); }
         await wait(0.7, me); if (i === pause) await advert(me, makeRng(life.masterSeed, 1663000 + last));
       }
       studio(); await staged(me); director.speaking = true; band(over ? 'Good night' : 'Back to live', `<p>${esc(life.fullName)}</p><small>with Dot and Gus</small><button data-skip>Skip</button>`, 'chyron');
@@ -139,24 +142,14 @@ export function makeBroadcast({ $, store, director, audio, captions, backstage, 
   function stop(back) { run++; skipping = false; dressed.decor = ''; director.speaking = false; unband(); clearTimeout(offerT); captions.show(); if (back) resume(); }
 
   // ── The strip at the bottom ──────────────────────────────────────────────
-  function news() {
-    const ms = now(), c = channelAt(life, ms), first = life.name.first, out = [];
-    if (c.state === 'unborn') out.push(['Soon', `${life.fullName} is not born yet. The cameras are in place`]);
-    else {
-      const slot = slotNow(ms), next = scheduleFor(life, c.day).find(e => e.slot > slot); if (next && !/^final_|accident|emergency/.test(next.sceneId)) out.push(['Next', `${slotToTime(next.slot)}  ${next.label}`]);
-      const big = l => (l || []).some(e => Math.abs(e.tone) >= 2), on = d => life.events.filter(e => e.day === d), tm = channelAt(life, ms + 864e5);
-      if (tm.state === 'live' && big(on(tm.day))) out.push(['Tomorrow', 'Something big. Clear your evening']);
-      for (const e of on(c.day)) if (e.category !== 'death') out.push(['Today', e.headline || e.name]);
-      const near = archive(life).findLast(d => d < c.day); if (near != null && ageAt(c.day) > ageAt(near)) out.push(['Birthday', `${first} is ${ageAt(c.day)} now`]);
-      if (!quiet()) { const e = scheduleFor(life, c.day).findLast(x => x.slot <= slot), ad = e && sponsorOf(e, c.day + (slot >> 2)); if (ad) out.push(['Sponsor', ad.line]); }
-      const w = forecast(life, c.day); if (w.headline) out.push(['Weather', `${Math.round(w.lo)}° to ${Math.round(w.hi)}°. ${w.headline}`]);
-      out.push(['On air', `Day ${num(c.n)} of ${life.name.first}. It has not been cut`]);
-    }
-    const o = occasion(ms); if (o?.name) out.push([o.name, o.text]); if (!o?.solemn && awardWeek(ms).on) out.push(['This weekend', 'The weekly awards. See the recap button']);
-    for (const x of extra) if (x.name !== life.channel.name && x.text) out.push([`Ch ${x.ch}`, `${x.name}: ${x.text}`]);
-    return out;
+  function crawl() {
+    const strip = $('crawl'); if (!life || strip.hidden) return;
+    const lines = newsStrip({ life, ms: now(), quiet: quiet(), others: extra }); if (!lines.length) return;
+    const [title, text] = lines[crawlN++ % lines.length]; strip.innerHTML = `<b>${esc(title)}</b><span><i>${esc(text)}</i></span>`;
+    // What does not fit moves past, so that the end can be read too (always on phones).
+    const line = strip.querySelector('i'), box = line.parentElement, over = line.scrollWidth - box.clientWidth + 2 * PAD;
+    if (over > 0) { line.style.setProperty('--by', `${-over}px`); line.style.setProperty('--steps', Math.ceil(over / (box.clientWidth - 2 * PAD))); line.className = 'long'; }
   }
-  function crawl() { if (!life || $('crawl').hidden) return; const l = news(); if (!l.length) return; const [t, s] = l[crawlN++ % l.length]; $('crawl').innerHTML = `<b>${esc(t)}</b><span>${esc(s)}</span>`; }
 
   // ── A picture to send ────────────────────────────────────────────────────
   async function moment() {
@@ -168,7 +161,7 @@ export function makeBroadcast({ $, store, director, audio, captions, backstage, 
     if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text: `${text}\n${url}` }); return ''; } catch (e) { if (e.name === 'AbortError') return ''; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); try { await navigator.clipboard.writeText(url); return 'Picture saved, link copied'; } catch { return 'Picture saved'; }
   }
-  setInterval(crawl, 13000);
+  setInterval(crawl, CRAWL);
   return {
     offer, recap, programme, stop, moment, crawl,
     /** A channel is on. */

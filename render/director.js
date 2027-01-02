@@ -1,9 +1,11 @@
 // director.js — stages one schedule entry at a time: set, light, cast, cameras. Knows nothing about UI.
 import { THINGS } from './things.js';
+import { keepsake } from './gear.js';
+import { table as plainTable } from './props.js';
 import * as THREE from 'three';
 import { bake, bakeSteps, disposeTree, box, ball, cyl, group, at, live, beam, PAL } from './kit.js';
 import { childSeat } from './props.js';
-import { duvet, COVERS } from './bedding.js';
+import { duvet, footOf, COVERS } from './bedding.js';
 import { makeRng, getDay, peopleOn, HOBBIES } from '../life.js';
 import { generateLocationProps } from '../locations.js';
 import * as World from '../world.js';
@@ -30,7 +32,6 @@ export const hourOf = slot => (6 + slot * 0.25) % 24;
 const strHash = s => { let h = 7; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return Math.abs(h); };
 
 export const seasonOf = (seed, day) => World.seasonOf(seed, day);
-export const weatherOf = (seed, day) => World.dayWeather(seed, day).kind;
 
 // ── Casting ────────────────────────────────────────────────────────────────
 /** State on a day. The buffer already says "dead" on the last day, so that day borrows the one before. */
@@ -457,14 +458,15 @@ export class Director {
       for (const a of st.actors) { if (a.pet || a.held || kind(a.mark) !== 'lie' || !a.c.cover || (a.c.spec?.age ?? 30) < 0.5) continue; const p = V(a.x, 0, a.z).applyMatrix4(inv); if (Math.abs(p.x) < b.w / 2 && Math.abs(p.z) < b.l / 2) here.push({ a, x: p.x, z: p.z, H: a.c.height || 1.7, ...a.c.lying }); }
       if (!here.some(h => h.a.pose === 'sleep') && !((late || b.ward || /sick|rest_in_bed|insomnia|depress|recover/.test(script)) && here.length)) continue;
       const arms = here.some(h => h.a.holding), top = Math.min(...here.map(h => arms ? h.z - h.H * 0.12 : Math.max(h.z - h.H * 0.32, h.z - h.H / 2 + (h.chin || 0)))), kinds = age >= 68 ? ['quilt', 'checks', 'quilt', 'border'] : age < 13 ? ['dots', 'stripes', 'checks', 'dots'] : COVERS;
-      const m = duvet({ w: b.w, top, foot: b.l / 2 - 0.07, drop: b.drop ?? 0.26, bodies: here, look: { color: b.color, second: b.second, kind: b.ward ? 'border' : kinds[(seed + n + Math.floor(age / 7)) % kinds.length] }, seed: seed % 1e6 + n });
+      const m = duvet({ w: b.w, top, ...footOf(b), bodies: here, look: { color: b.color, second: b.second, kind: b.ward ? 'border' : kinds[(seed + n + Math.floor(age / 7)) % kinds.length] }, seed: seed % 1e6 + n });
       m.position.y = b.y; const g = new THREE.Group(); g.applyMatrix4(o.matrixWorld); g.add(m); st.set.group.add(g); for (const h of here) h.a.c.cover(true, !!h.a.holding); if (b.made) b.made.visible = false;
     }
   }
   /** Everybody seated learns how high the table in front of them is, so that hands and paper lie on it. */
   /** What this is all about (things.js): the balloon, the sandcastle. Goes where nothing stands and where it hides nobody. */
   _thing(st, id, rng) {
-    const row = THINGS[id], me = st.main; if (!row || !me) return; const [where, make] = row; let g; try { g = bake(group(make(rng))); } catch (e) { return console.warn('[director] thing:', id, e.message); }
+    // An heirloom, larger than life, on a small table. What is lost cannot be seen.
+    const old = /^heirloom_(given|gone|found|mended|passed)/.test(id || '') && st.entry.thing, row = old ? ['side', () => group(plainTable({ w: 0.6, d: 0.5, h: 0.62 }), at(keepsake(old), 0, 0.67, 0, 0, 2))] : THINGS[id], me = st.main; if (!row || !me) return; const [where, make] = row; let g; try { g = bake(group(make(rng))); } catch (e) { return console.warn('[director] thing:', id, e.message); }
     const b = new THREE.Box3().setFromObject(g), w = b.max.x - b.min.x, d = b.max.z - b.min.z, h = b.max.y, cx = (b.max.x + b.min.x) / 2, cz = (b.max.z + b.min.z) / 2;
     if (where === 'sky') { at(g, me.x + 1.7, 3.1, me.z - 0.6); st.root.add(g); return; }
     const back = where === 'back', want = back ? { x: me.x - Math.sign(me.x || 1) * (w * 0.3 + 0.9), z: me.z - d / 2 - 1 } : where === 'front' ? { x: me.x + 0.12, z: me.z + d / 2 + 0.42 } : { x: me.x + (me.x > 0.3 ? -1 : 1) * (w / 2 + 0.55), z: me.z + 0.15 }, floor = [[0, 0], [0, 0.75], [0.8, 0.6], [-0.8, 0.6]].map(([x, z]) => this._ground({ x: me.x + x, z: me.z + z })).filter(y => y > -1).sort((p, q) => p - q), base = kind(me.mark) === 'sit' ? floor[0] ?? 0 : this._ground(me); let best = null;
@@ -510,6 +512,7 @@ export class Director {
   }
   _motion(st, rng) {
     if (st.loc === 'show/portrait') { for (const a of st.actors) if (!a.pet) { a.c.still?.(); a.c.setExpression('happy'); } return; }        // hold still, please
+    if (st.entry?.pose === 'think') st.main?.c.pensive?.();
     const m = st.main, set = st.set, occupied = (x0, x1, z, skip) => st.actors.some(a => !skip.includes(a) && Math.abs(a.z - z) < 0.55 && a.x > Math.min(x0, x1) - 0.4 && a.x < Math.max(x0, x1) + 0.4);
     if (set.walks) {                  // the world moves, the walkers stay in the picture
       const dir = set.walks.dir || 1, v = WALKING[m.pose] || 1.1; st.flow = -dir * v;

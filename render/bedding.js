@@ -16,10 +16,11 @@ function hill(b, x, u) {
 }
 /**
  * In the bed's own space: head at −z, y = 0 on the mattress.
- * w: width of the mattress; top, foot: z where the cover begins and where the bed ends; drop: how far it hangs down (0: tucked in);
+ * w: width of the mattress; top, foot: z where the cover begins and where it goes over the end of the bed; drop: how far it hangs down (0: tucked in);
+ * tuck: there is a footboard, so the cover goes straight down in front of it, this far; inset: its sides end this much earlier, before the bedposts;
  * bodies: [{ x, z (their middle), H (height), depth (chest), half (shoulder to middle), foot }]; look: { color, second, kind: plain | stripes | quilt | dots | checks | border }
  */
-export function duvet({ w, top, foot, drop = 0.26, bodies = [], look = {}, seed = 1 }) {
+export function duvet({ w, top, foot, drop = 0.26, tuck = 0, inset = 0, bodies = [], look = {}, seed = 1 }) {
   const rng = makeRng(seed, 1720000), { color = 0x4d6d92, second = 0xf2e3c6, kind = 'plain' } = look, side = drop ? 3 : 1, nx = max(8, floor(w / 0.085)), nz = max(9, floor((foot - top) / 0.1)), P = [], C = new THREE.Color(), pos = [], col = [];
   const B = bodies.map(b => ({ ...b, depth: b.depth ?? b.H * 0.12, half: b.half ?? b.H * 0.16, foot: b.foot ?? b.H * 0.13, s0: b.z - b.H / 2 + max(b.H * 0.17, (b.chin || 0) * 0.92), len: b.H - max(b.H * 0.17, (b.chin || 0) * 0.92) })), ph = [rng() * 6, rng() * 6, rng() * 6], cols = nx + side * 2, rows = nz + (drop ? 2 : 1);
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
@@ -30,7 +31,9 @@ export function duvet({ w, top, foot, drop = 0.26, bodies = [], look = {}, seed 
     const edge = min(1, (w / 2 - abs(x)) / 0.12), crease = 0.011 * sin(x * 13 + z * 5 + ph[0]) + 0.009 * sin(z * 17 - x * 6 + ph[1]) + 0.006 * sin(x * 31 + ph[2]);
     y = 0.045 + y * (0.55 + 0.45 * edge) + crease; if (j === 0) y -= 0.075;      // the fold has a thickness
     if (over) { y = y * (1 - over) - drop * over * (1 + 0.1 * sin(z * 7 + ph[1])); x += sx * (0.03 + 0.05 * sin(min(1, over * 1.4) * 1.57) + 0.012 * sin(z * 15 + ph[2]) * over); }
-    if (fall) { y = y * (1 - fall) - (drop || 0.06) * fall; z += 0.05 * sin(fall * 1.57); }
+    if (fall && tuck) { if (!over) y = y * (1 - fall) - tuck * fall; }
+    else if (fall) { y = y * (1 - fall) - (drop || 0.06) * fall; z += 0.05 * sin(fall * 1.57); }
+    if (a <= 0 || a >= nx) z = inset ? min(z, foot - inset) : z;
     P.push(x, y, z);
   }
   for (let k = 0; k < 2; k++) { const q = P.slice(); for (let j = 1; j < nz; j++) for (let i = side + 1; i < side + nx; i++) { const o = (j * (cols + 1) + i) * 3 + 1, w3 = (cols + 1) * 3; P[o] = max(q[o], (q[o - 3] + q[o + 3] + q[o - w3] + q[o + w3]) / 4); } }      // cloth fills the valleys
@@ -50,4 +53,6 @@ export function duvet({ w, top, foot, drop = 0.26, bodies = [], look = {}, seed 
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
   const m = new THREE.Mesh(g, cloth()); m.castShadow = m.receiveShadow = true; m.name = 'DUVET'; m.userData.live = true; return m;
 }
+/** Where the cover of a bed ends. `end` is what stands at its foot (bedFor, wardBed); without it the cover hangs over the edge, clear of the mattress. */
+export const footOf = ({ l, drop = 0.26, end = {} }) => ({ foot: l / 2 - (end.back ?? 0.015), drop, tuck: end.tuck ?? 0, inset: end.inset ?? 0 });
 export const COVERS = ['plain', 'stripes', 'checks', 'dots', 'border', 'quilt'];

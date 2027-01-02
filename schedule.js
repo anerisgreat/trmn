@@ -24,6 +24,7 @@
 
 import { makeRng } from './life.js';
 import { ADVENTURES } from './adventures.js';
+import { traitsOn, pullsOn, marksOn, inTheme, THEMES } from './stories.js';
 import * as World from './world.js';
 import { birthDoy, seasonOf, phaseOf, weatherAt } from './world.js';
 
@@ -1037,6 +1038,11 @@ export const SCENES = {
   dust_in_light:        s('Dust in the light',      'home/living_room',  1, 1, 2, 'think'),
   old_sweater:          s('Smells like another house', 'home/bedroom',   1, 1, 2, 'think'),
   radio_song:           s('They still play this one', 'home/kitchen',    1, 1, 2, 'dance'),
+  // Something from long ago comes back (stories.js): the label is what they think of.
+  relive_window:        s('Something from long ago', 'home/living_room', 2, 1, 3, 'think'),
+  relive_cup:           s('Something from long ago', 'home/kitchen',     1, 1, 2, 'sit_drink'),
+  relive_bed:           s('Something from long ago', 'home/bedroom',     1, 1, 2, 'sit'),
+  relive_bench:         s('Something from long ago', 'park',             2, 1, 3, 'sit', [], DRY),
   fern_talk:            s('Talking to the fern',    'home/living_room',  1, 1, 1, 'talk'),
   crossword:            s('Seven across',           'home/kitchen',      2, 1, 4, 'sit_write'),
   list_of_lists:        s('A list of lists',        'home/desk',         1, 1, 3, 'sit_write'),
@@ -2096,7 +2102,7 @@ HOME.push(
   ['hallway_keys', 0.8, 'map', 'ae'], ['hallway_mail', 1, 'a', 'ae', c => c.cal.weekday < 6], ['recycling', 0.6, 'map', 'ae'], ['hallway_bulb', 0.4, 'e', 'ae'], ['laundry_hum', 1.2, 'ap', 'ae', yard], ['laundry_ironing', 0.8, 'pe', 'ae', yard],
   ['basement_why', 0.7, 'ape', 'ae', yard], ['basement_shelves', 0.4, 'ap', 'ae', yard], ['balcony_street', 2, '*', 'ae', balcony], ['hobby_room_tidy', 0.5, 'ap', 'ae', c => c.t.housing === 4],
   ['window_across', 0.8, 'en', 'tae'], ['dust_in_light', 0.8, 'ap', 'ae', c => !c.wet], ['old_sweater', 0.6, '*', 'ae', c => c.sad || c.t.widowed || c.age > 50], ['radio_song', 1, 'ape', 'ae'],
-  ['fern_talk', 0.6, 'map', 'ae'], ['crossword', 1.2, 'map', 'ae', c => c.g === 'e' || c.cal.weekend], ['list_of_lists', 0.8, 'mape', 'ae'], ['loud_clock', 1.5, 'p', 'ae', c => c.cal.weekday === 6],
+  ['relive_window', 2, 'ape', 'tae', c => c.relive], ['relive_cup', 2, 'map', 'tae', c => c.relive], ['relive_bed', 2.5, 'en', 'ktae', c => c.relive], ['fern_talk', 0.6, 'map', 'ae'], ['crossword', 1.2, 'map', 'ae', c => c.g === 'e' || c.cal.weekend], ['list_of_lists', 0.8, 'mape', 'ae'], ['loud_clock', 1.5, 'p', 'ae', c => c.cal.weekday === 6],
   ['diary', 1, 'en', 'ae', c => c.habit > 0.6], ['jigsaw', 1, 'pe', 'kae', c => c.age > 6 && (c.wet || c.cal.season === 0)], ['sew_button', 0.5, 'pe', 'ae'], ['not_sleeping', 1, 'p', 'ae'],
   ['sunday_call', 1, 'pe', 'ae', c => c.cal.weekday === 6], ['video_call', 0.8, 'pe', 'ae'], ['just_looking', 0.7, 'pen', 'ae', c => c.cal.season === 0], ['slow_dance', 0.7, 'en', 'ae', c => c.couple],
   ['reading_side_by_side', 1.5, 'en', 'ae', c => c.couple], ['whose_turn', 0.5, 'ap', 'ae', c => c.couple], ['sofa_wine', 1, 'en', 'ae', c => c.couple && c.age >= 21],
@@ -2149,6 +2155,7 @@ VACATION.mountains.push(['vacation_slope', 6, 'map', '*', c => c.cal.season === 
 VACATION.abroad.push(['vacation_desert', 1.2, 'map', '*'], ['vacation_village', 1.5, 'ap', '*'], ['vacation_night_train', 0.8, 'pe', '*'], ['vacation_boat_tour', 1, 'ap', '*'], ['vacation_lighthouse', 0.6, 'ap', '*']);
 VACATION.camping.push(['camp_river', 3, 'ap', '*'], ['camp_stars', 5, 'en', '*']);
 
+OUT.push(['relive_bench', 2.5, 'map', 'tae', c => c.relive]);
 OUT.push(
   ['baby_cafe', 2, 'ap', 'b'], ['baby_supermarket', 2, 'ap', 'b'], ['baby_swimming', 1.5, 'ap', 'b', c => c.age > 0.4], ['baby_rhymes', 1.5, 'ap', 'b'], ['baby_first_duck', 2, 'ap', 'b'], ['baby_market', 1.5, 'a', 'b'],
   ['baby_car_nap', 1.5, 'pe', 'b'], ['toddler_sandpit', 3, 'ap', 'd', warm], ['toddler_slide', 3, 'ap', 'd'], ['toddler_trains', 1.5, 'ap', 'd'], ['toddler_firetruck', 1, 'ap', 'dk', c => c.age < 7],
@@ -2671,6 +2678,10 @@ function context(today, traits, events, day, seed, people, life) {
   c.weekDraw = week(); c.weekSkip = week();
   const era = Math.imul(seed ^ Math.floor(age / 6), 0x9E3779B1), now = Math.imul(seed + Math.floor(day / 7), 0x85EBCA6B);
   c.taste = h => { const own = mix(era, h); return (0.35 + 1.9 * own * own) * (0.6 + 0.8 * mix(now, h)); };
+  // What they never forget: some things come back in some weeks, and around the day itself; some places are avoided.
+  const pulls = life?.marks?.length ? pullsOn(life, day) : {}; c.avoid = c.seek = 0; for (const k in pulls) if (pulls[k] < 0) c.avoid |= THEME_BIT[k]; else c.seek |= THEME_BIT[k];
+  const marks = life?.marks?.length ? marksOn(life, day - 25) : [], haunt = makeRng(seed, 136000 + Math.floor(day / 7)); c.relive = null;
+  if (marks.length && !t.dementia) { const near = marks.find(m => { const k = (day - m.day) % 365.25; return k < 2 || k > 363.5; }); c.relive = near || (haunt() < 0.22 ? marks[Math.floor(haunt() * marks.length)] : null); }
   const quirk = quirkBoost(life);
   c.boost = c.couple || quirk ? id => (quirk ? quirk(id) : 1) * (LOVING.has(id) ? (c.tense ? 0 : 1.6) : 1) : null;
 
@@ -2702,8 +2713,9 @@ function vacationToday(c) {
   const i = cal.doy - start;
   if (i < 0 || i >= length) return null;
   const summer = start > 100, poor = t.wealthLevel < 25;
+  const afraid = !!(c.avoid & THEME_BIT.water);
   const type = !summer ? (kind < 0.6 || poor ? 'mountains' : 'abroad')
-             : kind < 0.35 ? 'beach' : kind < 0.6 || poor ? 'camping' : kind < 0.75 ? 'mountains' : 'abroad';
+             : kind < 0.35 ? (afraid ? 'mountains' : 'beach') : kind < 0.6 || poor ? 'camping' : kind < 0.75 ? 'mountains' : 'abroad';
   return { type, first: i === 0, last: i === length - 1 };
 }
 
@@ -3204,17 +3216,22 @@ function rowsToday(c, rows) {
   return out;
 }
 
+// The themes of every scene as bits, so that the inner loop below only compares numbers.
+const THEME_BIT = Object.fromEntries(Object.keys(THEMES).map((k, i) => [k, 1 << i])), themeBits = new Map();
+const themesOf = (id, sc) => { let b = themeBits.get(id); if (b === undefined) { b = 0; for (const k in THEME_BIT) if (inTheme(k, id, sc.location)) b |= THEME_BIT[k]; themeBits.set(id, b); } return b; };
 const fitWeight = new Float64Array(1024), fitIndex = new Uint16Array(1024);
 function choose(c, rows, slot, room, fade) {
   const list = rowsToday(c, rows)[31 - Math.clz32(PHASE_BIT[phaseAt(slot)])], { used, last } = c;
-  const away = mateAway(c);
+  const away = mateAway(c), no = c.free ? 0 : c.avoid, yes = c.free ? 0 : c.seek;
   let total = 0, n = 0;
   for (let i = 0; i < list.length; i++) {
     const x = list[i];
     if (x.min > room || away && (LOVING.has(x.id) || x.sc.cast[0] === 'spouse' || NEWBORN_CARE.test(x.id)) || x.id === last || x.sky && !fair(c, x.sc, slot, x.min)) continue;
-    const times = used.get(x.id) ?? 0, w = times ? x.w * fade ** times : x.w;
+    let w = x.w; if (no || yes) { const b = themesOf(x.id, x.sc); if (b & no) continue; if (b & yes) w *= 1.7; }
+    const times = used.get(x.id) ?? 0; if (times) w *= fade ** times;
     if (w > 0) { fitIndex[n] = i; fitWeight[n++] = w; total += w; }
   }
+  if (!n && no) { c.free = true; const id = choose(c, rows, slot, room, fade); c.free = false; return id; }
   if (!n) return null;
   let r = c.rng() * total, i = 0;
   while (i < n - 1 && (r -= fitWeight[i]) >= 0) i++;
@@ -3399,6 +3416,7 @@ function inWeather(c, id, slot) {
 export function generateDaySchedule(today, traits, dayEvents, currentDay, masterSeed, people, life) {
   let events = dayEvents ?? [];
   if (currentDay === 0 && !events.some(e => e.id === 'birth')) events = [{ id: 'birth' }, ...events];
+  if (life?.marks) traits = traitsOn(life, currentDay);
   const c = context(today, traits, events, currentDay, masterSeed, people, life);
 
   c.final = c.ids.has('premature_death') || c.ids.has('death_cap') || (today.alive === false && currentDay > 0);
@@ -3462,6 +3480,8 @@ export function generateDaySchedule(today, traits, dayEvents, currentDay, master
     const e = { slot, duration, sceneId: id, location, label: sc.label, pose: sc.pose, cast: castFor(c, sc, id, slot) };
     if (c.age < 1.5 && !sc.absent) e.pose = babyPose(c, sc, e.cast);
     if (sc.absent) e.absent = true;
+    if (id.startsWith('heirloom_')) e.thing = c.events.find(x => x.thing)?.kind;      // a model of render/gear.js
+    if (c.relive && id.startsWith('relive_')) { e.label = c.relive.recall; e.mark = c.relive.id; }
     if (first) e.as = first.as;
     entries.push(e);
   };

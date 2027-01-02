@@ -27,7 +27,7 @@ const N_SUMS = Object.keys(S).length;
 const STRIDE = 32;                 // a checkpoint of all totals every 32 days
 
 function habitsOf(life) {
-  const r = makeRng(life.masterSeed, -5), coffee = r();
+  const r = makeRng(life.masterSeed, -10), coffee = r();
   return { coffee: coffee < 0.25 ? 0 : (coffee - 0.15) * 3.6, tea: r() * r() * 3, reader: 0.4 + r() * 1.5, screen: 0.5 + r(), song: r() * 3, camera: r() * r() * 5, walker: 0.7 + r() * 0.6,
     snoozer: r() * r() * 3, dreamer: 0.3 + r() * 1.2, quirks: new Set(life.quirks.map(q => q.id)) };
 }
@@ -422,7 +422,7 @@ function buildMilestones(life, ix) {
     const p = e.personId ? life.people.get(e.personId) : null;
     const ctx = { life, e, p, day, first, people: life.people, place: life.places.findLast(x => x.day <= day)?.name, job: life.jobs.findLast(j => j.from <= day),
       goal: e.goal && life.goals.find(g => g.id === e.goal), letter: e.from && life.people.get(e.from), warm: ix.warm };
-    const text = TEXT[e.id] ? TEXT[e.id](ctx) : info.headline.replace(/\{name\}/g, first).replace(/\{person\}/g, p ? p.name.first : 'someone').replace(/\{age\}/g, ageOn(day));
+    const text = TEXT[e.id] ? TEXT[e.id](ctx) : info.headline.replace(/\{name\}/g, first).replace(/\{person\}/g, p ? p.name.first : 'someone').replace(/\{thing\}/g, (e.thing || 'it').replace(`${life.name.first}'s `, 'the ')).replace(/\{age\}/g, ageOn(day));
     out.push({ day, age: ageOn(day), id: e.id, icon: info.icon, title: info.name, text, tone: info.tone });
   }
   return out;
@@ -468,7 +468,7 @@ function mainHobby(buf, from, to) {
 // ─── Chapters ─────────────────────────────────────────────────────────────────
 
 function buildChapters(life, ix) {
-  const { deathDay, buf } = life, rng = makeRng(life.masterSeed, -6), at = (id, i = 0) => ix.days[id]?.[i], y = a => Math.round(a * YEAR);
+  const { deathDay, buf } = life, rng = makeRng(life.masterSeed, -11), at = (id, i = 0) => ix.days[id]?.[i], y = a => Math.round(a * YEAR);
   const has = (id, a, b) => (ix.days[id] || []).some(d => d >= a && d <= b);
   const mood = (a, b) => { let s = 0, n = 0; for (let d = a; d <= b; d += 30) { s += buf[d * FIELDS + F.HAPPY]; n++; } return s / n; };
 
@@ -695,7 +695,7 @@ class Query {
 // ─── Epitaph ──────────────────────────────────────────────────────────────────
 
 function buildEpitaph(life, ix) {
-  const { people, deathDay, traits } = life, rng = makeRng(life.masterSeed, -7), age = ageOn(deathDay), n = id => ix.days[id]?.length || 0;
+  const { people, deathDay, traits } = life, rng = makeRng(life.masterSeed, -12), age = ageOn(deathDay), n = id => ix.days[id]?.length || 0;
   const first = life.name.first;
   if (age < 18) return `${life.name}, ${age < 1 ? 'less than a year' : age === 1 ? 'one year' : `${age} years`} on air. The shortest shows are the ones people remember word for word.`;
 

@@ -4,8 +4,9 @@ import { peopleOn, getDay, makeRng, EVENT_INFO } from '../life.js';
 import { SCENES } from '../schedule.js';
 import { BIO } from './quips.js';
 import { ADVENTURES } from '../adventures.js';
+import { marksOn, markText } from '../stories.js';
 
-const RARE = new Map(ADVENTURES.filter(a => a.tone > 0).map(a => [a.id, a.rate]));      // how often such a thing comes along
+const RARE = new Map(ADVENTURES.filter(a => a.tone > 0 && a.rate > 0 && !a.over).map(a => [a.id, a.rate]));      // how often such a thing comes along
 
 const YEAR = 365.25, age = d => Math.floor(d / YEAR), WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'], n2w = n => WORDS[n] ?? String(n), cap = s => s[0].toUpperCase() + s.slice(1);
 const an = s => `${/^(hon|hour)/i.test(s) || /^[aeiou]/i.test(s) && !/^(uni|use|eu|one)/i.test(s) ? 'an' : 'a'} ${s}`, and = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`, some = (n, one, many = one + 's') => `${n2w(n)} ${n === 1 ? one : many}`;
@@ -115,6 +116,15 @@ export function biography(life, day, H) {
     const by = [...did].sort((x, y) => RARE.get(x.id) - RARE.get(y.id) || x.day - y.day), top = by.find(e => at(e.day, e.id)), rest = by.filter(e => e !== top).slice(0, 3).sort((x, y) => x.day - y.day), quoted = e => `“${e.name}”`;
     if (top) out.push({ day: top.day, tone: top.tone, tab: `Age ${age(top.day)}`, title: top.headline || top.name, small: H.dateOf(life, top.day).date, entry: at(top.day, top.id), bio: 'did', ids: [top.id], lines: [[0, `${cap(n2w(did.length))} adventures so far.`.replace(' so far', day >= life.deathDay - 1 ? ' in one life' : ' so far')], [1, `My favourite episodes: ${and(rest.map(quoted))}.`]] });
   }
+  // 7. What stayed: the two marks that say most, first of all one that was overcome
+  const weight = m => (m.faced != null && m.faced <= day ? 3 : 0) + (m.theme ? 2 : 0) + (/lost_|grief/.test(m.id) ? 1 : 0), told = m => [/^(new_parent|held_by)$/.test(m.id) ? -5 : 0, weight(m)].reduce((a, b) => a + b), stay = [...marksOn(life, day)].sort((a, b) => told(b) - told(a) || a.day - b.day).slice(0, 2), m = stay[0];
+  if (m && f.age >= 12) {
+    const back = m.faced != null && m.faced <= day ? ev.find(e => e.day === m.faced && /^(face|back)_/.test(e.id)) : null, e = back || ev.find(e => e.day === m.day && e.id === m.event), two = stay[1];
+    if (e) out.push({ day: e.day, tone: back ? 1 : Math.max(-1, Math.min(1, e.tone)), tab: `Age ${age(e.day)}`, title: 'What stayed', small: H.dateOf(life, e.day).date, entry: at(e.day, e.id), bio: 'stayed', ids: [e.id], lines: [[0, markText(life, m, day)], ...(two ? [[1, markText(life, two, day)]] : [])] });
+  }
+  // 8. The thing in the family
+  const thing = (life.heirlooms || []).map(x => ({ x, h: x.history.filter(h => h.day <= day), e: ev.findLast(e => e.day <= day && e.e.thing === x.name) })).filter(y => y.e && y.h.length > 2).sort((a, b) => b.h.length - a.h.length)[0];
+  if (thing) { const { x, h, e } = thing, tell = k => `${cap(k.text)}.`; out.push({ day: e.day, tone: 1, tab: `Age ${age(e.day)}`, title: x.name, small: H.dateOf(life, e.day).date, entry: at(e.day, e.id), bio: 'thing', ids: [e.id], lines: [[0, tell(h[0])], ...h.slice(1).slice(-2).map((k, i) => [(i + 1) % 2, tell(k)])] }); }
   return out;
 }
 
@@ -152,7 +162,7 @@ export function highlights(life, days, n, H, skip = []) {
   const near = to - from > 3000 ? (to - from) / 14 : 0;
   while (out.length < n && evs.length) {
     let k = 0, top = -1e9; evs.forEach(({ e, w }, i) => { const v = w - (near ? out.filter(x => Math.abs(x.day - e.day) < near).length * 3 : 0); if (v > top) { top = v; k = i; } });
-    const [{ e }] = evs.splice(k, 1); if (ids.has(e.id) || days.length > 1 && out.some(x => x.day === e.day)) continue; const s = H.sceneOfEvent(life, e.day, e.id); if (!s || taken.scenes.has(s.sceneId)) continue; ids.add(e.id); add(e.day, s, { tone: e.tone, text: e.headline || e.name, id: e.id, about: e.e?.adopted ? 'adoption' : e.id }); }
+    const [{ e }] = evs.splice(k, 1); if (ids.has(e.id) || days.length > 1 && out.some(x => x.day === e.day)) continue; const s = H.sceneOfEvent(life, e.day, e.id); if (!s || taken.scenes.has(s.sceneId)) continue; ids.add(e.id); add(e.day, s, { tone: e.tone, text: e.headline || e.name, id: e.id, about: e.e?.adopted ? 'adoption' : e.id, note: e.mark || e.why || '' }); }
   if (out.length < n) {
     // Ordinary days, spread over the stretch; more of them than are needed, so that there is something to choose from.
     const free = days.filter(d => d < life.deathDay), want = Math.min(free.length, Math.max(8, (n - out.length) * 4)), look = Array.from({ length: want }, (_, i) => free[Math.floor((i + 0.5) * free.length / want)]), plan = new Map(look.map(d => [d, H.scheduleFor(life, d)])), usual = new Map();

@@ -1,13 +1,15 @@
 // main.js — boots the channel and wires picture, clock, desk and programme guide together.
 import { Director, loadStage, isAround } from '../render/director.js';
-import { makeLife, castLife, eventScenes, dateOf, milestones, ageAt, num, esc, slotToTime, epitaph, statGroups, awards, getDay, stateOn, scheduleFor, makeRng, YEAR, placeOn, mealOn, skyAt, hourOf, HOBBIES, firstOf, climateOf } from './data.js';
+import { loadLife, loadStar, castLife, eventScenes, dateOf, milestones, ageAt, num, esc, slotToTime, epitaph, statGroups, awards, getDay, stateOn, scheduleFor, makeRng, INFO, YEAR, placeOn, mealOn, skyAt, hourOf, firstOf, climateOf } from './data.js';
 import { Player } from './player.js';
 import { makeTimeline } from './timeline.js';
 import { TABS, RENDER } from './panels.js';
 import { initTalk } from './talk.js';
-import { starNow, channelAt, slotNow, channelNo } from './live.js';
+import { channelAt, slotNow, channelNo } from './live.js';
 import { makeCaptions } from './captions.js';
-import { origin } from '../render/town.js';
+import { markText } from '../stories.js';
+import { selfOf, newsOf } from './moment.js';
+import { castHtml } from './cast-list.js';
 import { makeBroadcast } from './broadcast.js';
 import { begun, latest } from '../seasons.js';
 import { makeAudio } from './audio.js';
@@ -41,34 +43,23 @@ director.onStage = i => { $('c').setAttribute('aria-label', `${i.camera ? '' : '
 director.onTurn = (who, main) => mode === 'recap' ? undefined : captions.turn(main) ?? audio.turn(who, main);      // during a recap the hosts talk over the pictures
 /** A small label when a song begins, as on the music channels: its name and who plays it. */
 function nowPlaying(s) { const el = $('song'); if (mode === 'recap' || mode === 'gate' || !s || !audio.on || !audio.level.music) return; el.innerHTML = `<i>♪</i><b>${esc(s.title)}</b><span>${esc(s.band)}</span>`; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
-/** Who is who in the picture: a name, what they are to the star, and for how long. */
-function roll() {
-  const el = $('cast'); if (el.hidden || !life) return; const i = director.info(), first = life.name.first, day = i.day ?? 0, seen = new Map(), his = life.traits.sex ? 'his' : 'her';
-  for (const a of i.cast || []) {
-    if (a.role === 'crew') continue; const p = a.id && life.people.get(a.id), role = String(a.role || '').replace(/_\d+$/, ''), side = role.match(/^(maternal|paternal)_/)?.[1], bare = role.replace(/^(maternal|paternal)_/, ''), n = p?.birthDay != null ? Math.floor((day - p.birthDay) / 365.25) : null;
-    const word = a.role === 'star' ? 'the star' : a.pet ? p?.species || 'pet' : KIN[bare]?.[+!!(p ? p.sex : a.male)] ?? bare.replace(/_/g, ' '), met = /^(friend|coworker|partner|spouse)$/.test(bare) ? p?.marriedOnDay != null && p.marriedOnDay <= day ? ['married', p.marriedOnDay] : p?.metOnDay != null ? ['since', p.metOnDay] : null : null, yrs = met ? Math.floor((day - met[1]) / 365.25) : 0;
-    const line = a.role === 'star' ? `${ageAt(day)}, the star` : [n != null && !a.pet ? (n < 1 ? 'baby' : n) : '', `${p ? (a.pet ? 'the ' : his + ' ') : ''}${word}${side ? `, ${side === 'maternal' ? 'mother' : 'father'}'s side` : ''}`, met && yrs >= 1 ? `${met[0] === 'married' ? 'married' : 'for'} ${yrs} year${yrs > 1 ? 's' : ''}` : ''].filter(x => x !== '').join(', ');
-    // The background: what they do here, and whether we have seen them before.
-    const met2 = a.since != null ? Math.floor((day - a.since) / 365.25) : 0, his2 = his, where = p && /^friend/.test(p.role) && a.kind == null && life.people.get(p.id).metOnDay > 1000 ? { school: 'from school', university: 'from university', work: 'from work' }[origin(life, p)] : '';
-    const sort = { staff: `${word}${i.place && !/^(nurse|doctor|police|firefighter|paramedic)$/.test(role) ? ` at ${i.place}` : ''}${met2 >= 1 ? `, for ${met2} year${met2 > 1 ? 's' : ''}` : ''}`, colleague: `${his2} colleague`, boss: `${his2} boss`, classmate: A(day) < 19 ? 'classmate' : 'fellow student', regular: 'often here', passer: 'lives in town', stranger: /^(adult|elder|teen)$/.test(role) ? 'passer-by' : word, 'old friend': `once ${his2} friend`, 'old colleague': `once ${his2} colleague`, ex: `${his2} ex` }[a.kind];
-    if (sort) { const k = a.full + sort; seen.set(k, { name: a.full, line: [Math.floor(a.age ?? 0), sort].join(', '), n: 1, extra: !/^(colleague|boss|classmate)/.test(a.kind) }); continue; }
-    const key = a.name ? a.id || a.name : word; if (seen.has(key)) seen.get(key).n++; else seen.set(key, { name: a.role === 'star' ? first : p && !a.pet ? String(p.name?.first ? `${p.name.first} ${p.name.last ?? ''}` : p.name) : a.name || '', line: where ? `${line}, ${where}` : line, n: 1 });
-  }
-  const list = [...seen.values()], known = list.filter(x => x.name && !x.extra), around = list.filter(x => x.name && x.extra), rest = list.filter(x => !x.name), li = x => `<li><b>${esc(x.name.trim())}</b><span>${esc(x.line)}</span></li>`;
-  el.innerHTML = `<h2>In this scene</h2><ul>${known.map(li).join('')}</ul>${around.length ? `<h2>Around them</h2><ul>${around.map(li).join('')}</ul>` : ''}${rest.length ? `<p>Extras: ${esc(rest.map(x => x.n > 1 ? `${x.line} ×${x.n}` : x.line).join(', '))}</p>` : ''}`;
-}
-const A = day => day / 365.25, KIN = { mother: ['mother', 'mother'], father: ['father', 'father'], child: ['daughter', 'son'], sibling: ['sister', 'brother'], grandchild: ['granddaughter', 'grandson'], great_grandchild: ['great-granddaughter', 'great-grandson'], spouse: ['wife', 'husband'], partner: ['girlfriend', 'boyfriend'], coworker: ['colleague', 'colleague'], adult: ['passer-by', 'passer-by'], elder: ['older passer-by', 'older passer-by'], teen: ['teenager', 'teenager'], child_extra: ['child', 'child'] };
+/** Who is who in the picture, while that panel is open. */
+function roll() { if (!$('cast').hidden && life) $('cast').innerHTML = castHtml(life, director.info(), player.entry); }
 director.onSnow = v => audio.snow(v); addEventListener('visibilitychange', () => audio.snow(0));
 const captions = makeCaptions({ el: $('captions'), audio, store, onChange: on => $('cc').setAttribute('aria-pressed', on) }); $('cc').setAttribute('aria-pressed', captions.on);
 function sceneSound(i) { if (!life) return; roll(); {
   const p = director.stageNow?.partner, who = p?.id && life.people.get(p.id), day = i.day ?? 0; audio.scene({ ...i, sceneId: i.sceneId ?? player.entry?.sceneId, pose: director.stageNow?.entry?.pose ?? player.entry?.pose, tone, event: airedEvent, age: day / YEAR, name: life.name.first, guest: who && !p.pet ? { seed: who.seed, name: firstOf(who) } : null, climate: climateOf(life.masterSeed).id, holiday: dateOf(life, day).holiday }, life.masterSeed); } if (mode === 'recap') return; subtitles(); if (!captions.on) for (const t of director.talkers()) audio.prepare(t.who, t.main); }
 const RELATION = { spouse: ['wife', 'husband'], partner: ['girlfriend', 'boyfriend'], mother: ['mom', 'mom'], father: ['dad', 'dad'], child: ['daughter', 'son'], sibling: ['sister', 'brother'], grandmother: ['grandma', 'grandma'], grandfather: ['grandpa', 'grandpa'], grandchild: ['little granddaughter', 'little grandson'], friend: ['friend', 'friend'], coworker: ['friend from work', 'friend from work'], boss: ['boss', 'boss'] };
-const LOUD = new Set(['studio_light_falls', 'deja_vu_day', 'radio_glitch', 'sky_tear', 'rain_only_here', 'seen_that_extra']);
 /** Everything the story teller may know about this moment. */
 function moment() {
-  const s = director.stageNow, a = s?.main, e = player.entry; if (!a?.star || !a.c.who || !e || !life) return null;
-  const day = player.day, h = hourOf(player.slot), w = skyAt(life, day, h, force.weather), st = stateOn(life, day), news = [...life.events].reverse().filter(x => x.day <= day && day - x.day < 60 && (Math.abs(x.tone) >= 1 || LOUD.has(x.id))).slice(0, 4).map(x => ({ id: x.id, ago: day - x.day }));
-  return { a: life.name.first, whoA: a.c.who, location: e.location, sceneId: e.sceneId, pose: e.pose, meal: mealOn(life, day, e)?.name?.toLowerCase() || '', weather: w.storm ? 'storm' : w.kind, night: h < 6 || h > 20, tone, news, hobby: HOBBIES[st.hobby], traits: life.traits, holiday: dateOf(life, day).holiday || '', awake: e.pose !== 'sleep' && !e.absent && a.c.who.age >= 4, seed: life.masterSeed, key: day * 97 + Math.floor(player.slot) };
+  const star = director.stageNow?.main, entry = player.entry; if (!star?.star || !star.c.who || !entry || !life) return null;
+  const day = player.day, hour = hourOf(player.slot), sky = skyAt(life, day, hour, force.weather);
+  return {
+    a: life.name.first, whoA: star.c.who, ...selfOf(life, day), mark: entry.mark, news: newsOf(life, day, INFO), tone,
+    location: entry.location, sceneId: entry.sceneId, pose: entry.pose, meal: mealOn(life, day, entry)?.name?.toLowerCase() || '',
+    weather: sky.storm ? 'storm' : sky.kind, night: hour < 6 || hour > 20, holiday: dateOf(life, day).holiday || '',
+    awake: entry.pose !== 'sleep' && !entry.absent && star.c.who.age >= 4, seed: life.masterSeed, key: day * 97 + Math.floor(player.slot),
+  };
 }
 /** Tell the story teller who is talking and what about. */
 function subtitles() {
@@ -88,7 +79,7 @@ function air(p, instant) {
   $('ending').hidden = true; app.classList.remove('ended');
   const s = stateOn(life, p.day);
   $('who').textContent = `${life.fullName}, ${p.day < 14 ? 'newborn' : p.day < 61 ? `${Math.floor(p.day / 7)} weeks` : p.day < 700 ? `${Math.floor(p.day / 30.44)} months` : ageAt(p.day)}${s.sick ? ', unwell' : ''}`;
-  detail(p); $('scene-label').textContent = p.entry.label; $('headline').textContent = ev ? ev.headline : '';
+  detail(p); $('scene-label').textContent = p.entry.label; $('headline').textContent = ev ? ev.headline : p.entry.mark ? markText(life, life.marks.find(m => m.id === p.entry.mark), p.day) : '';
   const l = $('lower'); l.classList.remove('swap'); void l.offsetWidth; l.classList.add('swap');
   refresh();
 }
@@ -125,7 +116,7 @@ const player = new Player(air, p => {
   $('clock').textContent = p.speed === 'live' ? clockAt(p.slot) : slotToTime(Math.floor(p.slot)); $('day').textContent = `Day ${num(p.day)}`; if (dateDay !== p.day) { dateDay = p.day; $('day').title = $('date').textContent = dateOf(life, p.day).name.slice(0, 3) + ' ' + dateOf(life, p.day).date; } timeline.set(p.day); hourly(p);
 }, () => ending());
 player.onSpeed = () => showSpeed();
-player.onNewDay = () => life.channel ? tune({ name: life.channel.name, season: life.channel.season }, { live: true }) : onMain ? tune(starNow(player.now()), { live: true }) : player.goLive();      // 06:00: ten days have passed, or a new life begins
+player.onNewDay = async () => life.channel ? tune({ name: life.channel.name, season: life.channel.season }, { live: true }) : onMain ? tune(await loadStar(player.now()), { live: true }) : player.goLive();      // 06:00: ten days have passed, or a new life begins
 let onMain = false;                                                         // watching the main channel, not a life of one's own choice
 
 const timeline = makeTimeline($('timeline'), { onSeek: d => player.goto(d, 12), onEvent: m => player.toEvent(m) });
@@ -145,14 +136,14 @@ $('ending').addEventListener('click', e => { if (e.target.closest('[data-recap]'
 // Another life: someone born up to about 75 of their years ago, so that you tune in midway.
 const freshSeed = () => { const s = nowSeed(); return s - Math.floor(makeRng(s, 1600000)() * 2700) * 86400; };
 const another = () => { onMain = false; return tune(freshSeed()); };
-const mainChannel = () => { onMain = true; return tune(starNow(player.now())); };
+const mainChannel = async () => { onMain = true; return tune(await loadStar(player.now())); };
 const addressOf = l => l.channel ? new URLSearchParams({ name: l.channel.name, ...(l.channel.season !== latest() && { season: l.channel.season }) }) : `seed=${l.masterSeed}`;
 let tuning = 0, tuned = false;
 /** `seed`: a number, or { name, season } for a channel. */
 async function tune(seed, { day, slot, live = day == null && slot == null } = {}) {
   const me = ++tuning; $('splash').classList.toggle('snow', !!director.stageNow && !still); $('splash').classList.remove('gone'); $('gate').hidden = true; broadcast.stop(); captions.clear(); director.lose(); music();
   await new Promise(r => setTimeout(r, life ? 380 : 30));                  // let the card paint before the heavy work
-  const next = typeof seed === 'object' ? await castLife(seed.name, seed.season) : makeLife(seed); if (me !== tuning) return; if (!next) return DEV ? tune(1) : gate('That name has no letters in it. Try another.');
+  const next = typeof seed === 'object' ? await castLife(seed.name, seed.season) : await loadLife(seed); if (me !== tuning) return; if (!next) return DEV ? tune(1) : gate('That name has no letters in it. Try another.');
   clearInterval(waiting); waiting = 0;
   // the address follows, so that a reload or a copied address brings back this life (the main channel has none)
   if (tuned) history.replaceState(null, '', onMain ? location.pathname + location.search : '#' + addressOf(next)); tuned = true;
@@ -205,11 +196,11 @@ const leave = () => { if (location.hash) location.hash = ''; else gate(); };
 function music() { if (!DEV && store.get('sound') !== '' && !audio.on && navigator.userActivation?.hasBeenActive) sound(true); }
 function route() { const a = readAddress(); return a.name ? tune({ name: a.name, season: a.season }) : gate(); }
 /** The question. The people behind the show can be seen at work behind it. */
-let backstage = null; const crew = () => backstage ||= makeLife(1);
+let backstage = null; const crew = () => backstage ||= loadLife(1);
 function gate(note = '') {
-  tuning++; broadcast.stop(); captions.clear(); clearInterval(waiting); waiting = 0; player.life = null; setMode('gate'); openTab(tab); $('ending').hidden = true; app.classList.remove('ended'); document.title = 'trmn';
-  crew(); life = null; audio.toggle(false, true); $('mute').setAttribute('aria-pressed', false); director.frozen = false; director.calm = true;
-  director.show({ life: backstage, day: 12000, slot: 60, entry: { sceneId: 'final_control_room', location: 'show/control_room', pose: 'idle', cast: ['extra:director_man', 'extra:camera_operator'], absent: true, slot: 60, duration: 4 }, hour: 21, tone: 0 }, { instant: !director.stageNow });
+  const me = ++tuning; broadcast.stop(); captions.clear(); clearInterval(waiting); waiting = 0; player.life = null; setMode('gate'); openTab(tab); $('ending').hidden = true; app.classList.remove('ended'); document.title = 'trmn';
+  life = null; audio.toggle(false, true); $('mute').setAttribute('aria-pressed', false); director.frozen = false; director.calm = true;
+  crew().then(l => { if (me === tuning) director.show({ life: l, day: 12000, slot: 60, entry: { sceneId: 'final_control_room', location: 'show/control_room', pose: 'idle', cast: ['extra:director_man', 'extra:camera_operator'], absent: true, slot: 60, duration: 4 }, hour: 21, tone: 0 }, { instant: !director.stageNow }); });
   $('gate-note').textContent = note; $('name').value = ''; lists(); listings(mine());
   $('splash').classList.add('gone'); if (matchMedia('(hover: hover)').matches) $('name').focus();
 }
@@ -331,7 +322,7 @@ await loadStage();
 if (a.pause) player.paused = true;
 if (a.at && (DEV || LOCAL)) { const off = a.at - Date.now(); player.now = () => Date.now() + off; }    // tests: pretend it is another moment
 setMode(DEV ? 'dev' : 'gate'); if (!DEV) { $('gate').hidden = true; $('tab-desk').hidden = true; }
-if (!DEV) await route(); else { if (a.seed == null && !a.name) onMain = true; await tune(a.name ? { name: a.name, season: a.season } : a.seed ?? starNow(player.now()), a); }
+if (!DEV) await route(); else { if (a.seed == null && !a.name) onMain = true; await tune(a.name ? { name: a.name, season: a.season } : a.seed ?? await loadStar(player.now()), a); }
 if (DEV) {
 if (['1', '10', 'reel'].includes(a.speed)) speed(a.speed);
 if (a.pause) pause(true);

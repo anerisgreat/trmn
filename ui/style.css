@@ -196,7 +196,10 @@ ul.plain small { display: block; opacity: .65; }
 .ch { font: 600 15px/1 var(--mono); } .ch:empty { display: none; }
 #crawl { display: none; position: absolute; inset: auto 0 0; height: 34px; z-index: 2; background: #10121a; font-size: 14px; line-height: 34px; white-space: nowrap; overflow: hidden; }
 [data-mode=watch] #crawl { display: flex; } #crawl:empty { visibility: hidden; }
-#crawl b { background: var(--signal); color: #1d1013; padding: 0 14px 0 26px; flex: none; } #crawl span { padding: 0 16px; overflow: hidden; text-overflow: ellipsis; animation: crawl .5s cubic-bezier(.2, .7, .2, 1) both; }
+#crawl b { background: var(--signal); color: #1d1013; padding: 0 14px 0 26px; flex: none; } #crawl span { flex: 1; min-width: 0; padding: 0 16px; overflow: hidden; animation: crawl .5s cubic-bezier(.2, .7, .2, 1) both; }
+#crawl i { display: inline-block; font-style: normal; } #crawl .long { animation: past 9s linear 2s both; }
+@keyframes past { to { transform: translateX(var(--by)); } }
+@media (prefers-reduced-motion: reduce) { #crawl .long { animation: past 9s steps(var(--steps), end) 2s both !important; } }
 @keyframes crawl { from { transform: translateY(100%); } }
 [data-mode=watch] .lower { left: 0; bottom: 54px; padding: 0; text-shadow: none; } [data-mode=watch] .lower::before { display: none; }
 [data-mode=watch] .lower > * { width: fit-content; max-width: 100%; margin: 0; padding: 5px 20px 5px 26px; background: #10121ae6; opacity: 1; }

@@ -466,6 +466,8 @@ export function petCorner(S) {
 }
 export const bowl = c => cyl(0.12, 0.15, 0.07, c, 0, 0, 0, 9);
 
+/** What the cover meets at the foot of each kind of bed: a board or rail to tuck it behind, posts, or a wide frame that it must not hang into. */
+export const BED_END = { slat: { end: { back: 0.037, tuck: 0.03 } }, iron: { end: { back: 0.037, tuck: 0.2 } }, post: { end: { back: 0.037, tuck: 0.03, inset: 0.02 } }, log: { end: { back: 0.035, tuck: 0.2, inset: 0.003 }, drop: 0.2 }, uphol: { drop: 0.18 } };
 /** Bed, head at -z, mattress top 0.55. Dressed by wealth. */
 export function bedFor(S, { w = 1.7, l = 2.15, blanket = S.a, second = S.c, frame = S.wood, messy = false, kind = S.home ? S.fam('bed') : ['basic', 'slat', 'uphol'][S.tier] } = {}) {
   const g = group(), n = w > 1.3 ? 2 : 1, { tier } = S, rb = fork(S);
@@ -473,16 +475,16 @@ export function bedFor(S, { w = 1.7, l = 2.15, blanket = S.a, second = S.c, fram
   if (kind === 'platform') add(g, box(w + 0.5, 0.12, l + 0.25, frame, 0, 0.1, 0.02), box(w + 0.1, 0.1, l - 0.2, tint(frame, -0.12), 0, 0, 0), box(w, 0.14, l - 0.1, PAL.white, 0, 0.21, 0), box(w + 0.9, 0.62, 0.07, frame, 0, 0.3, -l / 2 - 0.05));
   else if (kind === 'iron') { const c = PAL.char; add(g, box(w, 0.06, l, c, 0, 0.28, 0), box(w + 0.02, 0.12, l - 0.1, 0xb9b0a0, 0, 0.24, 0)); for (const [z, h] of [[-l / 2 - 0.02, 1.15], [l / 2, 0.72]]) { add(g, box(w + 0.1, 0.045, 0.045, c, 0, h, z), box(w + 0.1, 0.035, 0.035, c, 0, h * 0.66, z)); for (const x of [-1, 1]) add(g, box(0.055, h + 0.04, 0.055, c, x * (w / 2 + 0.03), 0, z), ball(0.05, PAL.mustard, x * (w / 2 + 0.03), h + 0.08, z, 0)); for (let i = 0; i < 5; i++) add(g, box(0.022, h - 0.3, 0.022, c, (i - 2) * w * 0.19, 0.3, z)); } }
   else if (kind === 'post') { add(g, box(w + 0.1, 0.24, l, frame, 0, 0.1, 0), box(w, 0.75, 0.06, frame, 0, 0.35, -l / 2), box(w * 0.7, 0.16, 0.06, tint(frame, 0.04), 0, 1.1, -l / 2), box(w, 0.3, 0.06, frame, 0, 0.2, l / 2)); for (const x of [-1, 1]) for (const z of [-1, 1]) add(g, box(0.1, z < 0 ? 1.4 : 0.8, 0.1, tint(frame, -0.03), x * (w / 2 + 0.04), 0, z * l / 2), ball(0.075, frame, x * (w / 2 + 0.04), (z < 0 ? 1.4 : 0.8) + 0.05, z * l / 2, 0)); }
-  else if (kind === 'log') { const c = 0x9a6a42, R = 0.09; add(g, box(w, 0.2, l, tint(c, -0.05), 0, 0.14, 0)); for (const x of [-1, 1]) add(g, cyl(R, R, 1.25, c, x * (w / 2 + 0.05), 0, -l / 2, 7), cyl(R, R, 0.75, c, x * (w / 2 + 0.05), 0, l / 2, 7), rot(cyl(R * 0.8, R * 0.8, l, c, x * (w / 2 + 0.05), 0.24, -l / 2, 7), HALF)); for (const y of [0.65, 0.87, 1.09]) add(g, roll(R * 0.8, w + 0.1, tint(c, 0.03), 0, y, -l / 2, 7)); add(g, roll(R * 0.8, w + 0.1, c, 0, 0.6, l / 2, 7)); }
+  else if (kind === 'log') { const c = 0x9a6a42, R = 0.09; add(g, box(w, 0.2, l, tint(c, -0.05), 0, 0.14, 0)); for (const x of [-1, 1]) add(g, cyl(R, R, 1.25, c, x * (w / 2 + 0.05), 0, -l / 2, 7), cyl(R, R, 0.75, c, x * (w / 2 + 0.05), 0, l / 2 + 0.05, 7), rot(cyl(R * 0.8, R * 0.8, l, c, x * (w / 2 + 0.05), 0.24, -l / 2, 7), HALF)); for (const y of [0.65, 0.87, 1.09]) add(g, roll(R * 0.8, w + 0.1, tint(c, 0.03), 0, y, -l / 2, 7)); add(g, roll(R * 0.8, w + 0.1, c, 0, 0.6, l / 2 + 0.05, 7)); }
   else if (kind === 'basic') add(g, box(w + 0.02, 0.24, l - 0.1, 0xa08a70, 0, 0.1, 0), ...legs(w, l - 0.1, 0.1, 0.07, PAL.char), ...[-1, 0, 1].map(k => box(0.04, 0.42, 0.04, PAL.char, k * w * 0.45, 0.4, -l / 2)), box(w, 0.04, 0.04, PAL.char, 0, 0.82, -l / 2));
   else if (kind === 'slat') add(g, box(w + 0.1, 0.24, l, frame, 0, 0.1, 0), box(w + 0.14, 1.0, 0.08, frame, 0, 0, -l / 2 - 0.02), box(w + 0.2, 0.06, 0.13, tint(frame, 0.05), 0, 1, -l / 2 - 0.02), box(w + 0.12, 0.42, 0.07, frame, 0, 0.05, l / 2), ...Array.from({ length: 5 }, (_, i) => box(0.06, 0.38, 0.02, tint(frame, 0.05), (i - 2) * w * 0.2, 0.58, -l / 2 + 0.03)));
   else { add(g, box(w + 0.16, 0.24, l + 0.05, tint(S.b, -0.05), 0, 0.1, 0), box(w + 0.4, 1.35, 0.14, S.b, 0, 0, -l / 2 - 0.05)); for (let i = 0; i < 5; i++) add(g, box((w + 0.3) / 5 - 0.03, 0.75, 0.05, tint(S.b, 0.04), (i - 2) * (w + 0.36) / 5, 0.56, -l / 2 + 0.03)); }
   const top = live(group()); add(top, box(w + 0.09, 0.3, l * 0.6, blanket, 0, 0.27, l * 0.18), box(w + 0.1, 0.06, 0.28, PAL.white, 0, 0.525, -l * 0.14));
   if (messy) add(top, rot(box(w * 0.7, 0.08, 0.5, tint(blanket, 0.05), 0.1, 0.55, l * 0.3), 0.05, 0.35));
   if (w > 1) add(top, box(w + 0.13, 0.31, l * 0.17, second, 0, 0.28, l * 0.32)); // throw across the foot
-  else for (let i = 0; i < 3; i++) add(g, box(w + 0.1, 0.302, 0.07, second, 0, 0.275, l * (0.02 + i * 0.15)));
+  else for (let i = 0; i < 3; i++) add(top, box(w + 0.1, 0.302, 0.07, second, 0, 0.275, l * (0.02 + i * 0.15)));
   for (let i = 0; i < n; i++) { const x = n > 1 ? (i - 0.5) * w * 0.48 : 0; add(g, rot(box(min(0.62, w * 0.75), 0.13, 0.36, PAL.white, x, 0.545, -l / 2 + 0.3), 0.12, range(rb, -0.12, 0.12))); if (tier === 2) add(g, rot(box(0.42, 0.3, 0.12, second, x, 0.58, -l / 2 + 0.16), -0.35)); }
-  add(g, top); g.userData.bed = { w, l, y: 0.555, color: blanket, second, made: top };      // made: the cover of the empty bed; it goes when somebody lies in it
+  add(g, top); g.userData.bed = { w, l, y: 0.555, ...BED_END[kind], color: blanket, second, made: top };      // made: the cover of the empty bed; it goes when somebody lies in it
   return g;
 }
 export function crib(S, c = PAL.white) { const g = group(box(1.15, 0.08, 0.68, c, 0, 0.38, 0), box(1.05, 0.12, 0.58, PAL.cream, 0, 0.46, 0), box(0.55, 0.08, 0.59, S.c, 0.22, 0.52, 0)); for (const z of [-0.33, 0.33]) { add(g, box(1.2, 0.05, 0.05, c, 0, z < 0 ? 1.02 : 0.86, z)); for (let i = 0; i < 9; i++) add(g, box(0.03, z < 0 ? 0.62 : 0.46, 0.03, c, -0.52 + i * 0.13, 0.42, z)); } for (const x of [-0.6, 0.6]) add(g, box(0.06, 1.12, 0.74, c, x, 0, 0)); return g; }

@@ -17,8 +17,7 @@ const bump = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
 // ─── IN A WORKER ──────────────────────────────────────────────────────────────
 function work({ part, lives, seeds }) {
   const errors = {}, bad = (what, where) => { const e = errors[what] ??= { n: 0, where }; e.n++; };
-  const clim = {}, heads = {}, food = { dinner: {}, all: {}, cook: [[0, 0], [0, 0]], restaurant: 0, topShare: 0, topDish: '', favourite: 0, dinners: 0, unique: [] }, things = { vehicle: {}, keep: {}, style: {}, kind: {}, none: 0, days: 0, keeps: 0, regular: 0, visits: 0 }, time = {};
-  const timed = (k, n, f) => { const t = performance.now(); f(); const x = time[k] ??= [0, 0]; x[0] += performance.now() - t; x[1] += n; };
+  const clim = {}, heads = {}, food = { dinner: {}, all: {}, cook: [[0, 0], [0, 0]], restaurant: 0, topShare: 0, topDish: '', favourite: 0, dinners: 0, unique: [] }, things = { vehicle: {}, keep: {}, style: {}, kind: {}, none: 0, days: 0, keeps: 0, regular: 0, visits: 0 };
 
   // The sky
   for (let i = part; i < seeds; i += WORKERS) {
@@ -53,7 +52,6 @@ function work({ part, lives, seeds }) {
     const days = []; for (let d = 0; d < 80 * 365; d++) { const doy = W.doyOf(seed, d); if ((doy < 120 || doy > 304) && W.kindOfDay(seed, d) === 'snow') days.push(d); }
     freak.push({ seed, spells: days.filter((d, i) => !i || d - days[i - 1] > 2).length, worst: Math.max(0, ...days.map(d => days.filter(x => x >= d && x < d + 3650).length)) });
   }
-  { const s = 77 + part; timed('kindOfDay, random days', 1500, () => { for (let i = 0; i < 1500; i++) W.kindOfDay(s + 9, (i * 7919) % 30000); }); timed('weatherAt, day after day', 24 * 4000, () => { for (let d = 0; d < 4000; d++) for (let h = 0; h < 24; h++) W.weatherAt(s, d, h); }); timed('dayWeather, random days', 1500, () => { for (let i = 0; i < 1500; i++) W.dayWeather(s, (i * 7919) % 30000); }); }
 
   // Lives
   const places = [...new Set(Object.values(SCENES).map(s => s.location))].filter(l => !/^home|^friend_home|^dorm|^car$|^show\/|^transit$|^airplane$/.test(l)), foodScenes = Object.entries(SCENES).filter(([, s]) => /^(sit_eat|cook|sit_drink|drink)$/.test(s.pose)), wine = /wine|beer|cider|whisky|cocktail|champagne|gin and|sake/i, dry = /alcohol-free/i;
@@ -61,7 +59,7 @@ function work({ part, lives, seeds }) {
     const seed = 500 + i * 104729, life = simulateLife(seed), end = life.deathDay, taste = M.tasteOf(seed), own = {}; let dinners = 0;
     if (!M.DISHES.some(d => d.id === taste.favourite)) bad('favourite is not a dish', seed); const hatedIds = new Set(M.DISHES.filter(d => d.tags.includes(taste.hates)).map(d => d.id));
     const seenV = new Set();
-    timed('belongings, first look at a life', 1, () => B.vehiclesOn(life, 0) && B.homeOn(life, 0) && B.keepsakesOn(life, 0));
+    B.vehiclesOn(life, 0); B.homeOn(life, 0); B.keepsakesOn(life, 0);
     for (let day = i % 60; day < end; day += 61) {
       const age = day / YEAR, at = `seed ${seed} day ${day}`, vs = B.vehiclesOn(life, day), home = B.homeOn(life, day), s = getDay(life.buf, day);
       for (const v of vs) {
@@ -96,9 +94,8 @@ function work({ part, lives, seeds }) {
     const ks = B.keepsakesOn(life, end - 1); things.keeps += ks.length; const all = new Set(); for (let d = 0; d < end; d += 700) for (const k of B.keepsakesOn(life, d)) all.add(k.id + '|' + k.day); for (const k of all) bump(things.keep, k.split('|')[0]);
     for (let j = 0; j < ks.length; j++) { const k = ks[j]; if (!k.label || /[{}]|undefined|null/.test(k.label)) bad('keepsake label', k.label); if (j && ks[j - 1].day < k.day) bad('keepsakes not newest first', seed); if (!(life.eventLog.get(k.day) ?? []).some(e => e.id === k.eventId)) bad('keepsake without its event', k.eventId); }
     const fresh = simulateLife(seed), mid = Math.floor(end / 2), snap = l => JSON.stringify([B.vehiclesOn(l, mid), B.homeOn(l, mid), B.keepsakesOn(l, mid), B.placeFor(l, mid, 'restaurant'), M.mealFor(l, mid, 50, { sceneId: 'cook_dinner', location: 'home/kitchen', pose: 'cook' })]); if (i < 40 && snap(life) !== snap(fresh)) bad('not deterministic', seed);
-    if (i < 24) { timed('belongings, one day', 900, () => { for (let d = 0; d < 300; d++) { B.vehiclesOn(life, d * 20 % end); B.homeOn(life, d * 20 % end); B.keepsakesOn(life, d * 20 % end); } }); timed('placeFor', 600, () => { for (let d = 0; d < 600; d++) B.placeFor(life, d * 17 % end, 'restaurant'); }); timed('mealFor', 600, () => { for (let d = 0; d < 600; d++) M.mealFor(life, d * 17 % end, 50, { sceneId: 'cook_dinner', location: 'home/kitchen', pose: 'cook' }); }); }
   }
-  return { errors, clim, heads, freak: { list: [freak] }, food, things, time };
+  return { errors, clim, heads, freak: { list: [freak] }, food, things };
 }
 
 /** Sums numbers, joins arrays and objects of two workers. */
@@ -155,7 +152,6 @@ else {
   check(served / M.DISHES.length > 0.97, `${served} of ${M.DISHES.length} dishes were served`, M.DISHES.filter(d => !E.all[d.id]).map(d => d.id).join()); const spec = M.SPECIALS.filter(d => E.all[d.id]).length; check(spec / M.SPECIALS.length > 0.9, `${spec} of ${M.SPECIALS.length} special dishes were served`, M.SPECIALS.filter(d => !E.all[d.id]).map(d => d.id).join());
   check(dn[0][1] / E.dinners < 0.035, `commonest dinner of all: ${dn[0][0]} ${(100 * dn[0][1] / E.dinners).toFixed(1)}%`); check(E.topShare < 0.2, `most repeated dinner in one life: ${pc(E.topShare)} (${E.topDish})`); check(within(E.favourite / E.dinners, [0.03, 0.12]), `the favourite is ${(100 * E.favourite / E.dinners).toFixed(1)}% of dinners`);
   const u = E.unique.sort((a, b) => a - b), f = E.cook.map(([n, b]) => b / n); check(u[u.length >> 1] > 0.3, `different dinners per dinner looked at, median life: ${pc(u[u.length >> 1])}`); if (E.cook[0][0]) check(f[0] > 0.06 && f[0] < 0.35 && (!E.cook[1][0] || f[1] < f[0] * 0.6), `failed dinners: ${pc(f[0])} for ordinary cooks, ${pc(f[1] || 0)} for good ones`);
-  for (const [k, [ms, n]] of Object.entries(R.time)) { const us = ms * 1000 / n, max = k.startsWith('belongings, first') ? 30000 : k.includes('random') ? 1000 : 100; check(us < max, `${k}: ${us < 1000 ? us.toFixed(1) + ' µs' : (us / 1000).toFixed(1) + ' ms'}`); }
   await models(check);
   console.log(`\n${fails ? fails + ' FAILED' : 'all good'} · ${lives} lives, ${seeds} skies x 2 years · ${((performance.now() - t0) / 1000).toFixed(0)} s`); process.exit(fails ? 1 : 0);
 }

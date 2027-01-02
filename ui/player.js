@@ -2,10 +2,10 @@
 import { scheduleFor, sceneOfEvent, milestones } from './data.js';
 import { dayOnAir, channelAt, slotNow, episodeBy } from './live.js';
 
-const CUT_10X = 4.5, SLOTS = 96;
+const CUT_10X = 4.5, SLOTS = 96, PATIENCE = 30000;      // ms to wait for the new day before asking again
 export class Player {
   constructor(onScene, onTick, onEnd) { Object.assign(this, { onScene, onTick, onEnd, onSpeed() {}, onNewDay() {}, now: () => Date.now(), speed: '1', paused: false, held: 0, ended: false, day: 0, slot: 0, entry: null, event: null }); }
-  load(life) { this.life = life; this.ended = false; }
+  load(life) { this.life = life; this.ended = false; this.turning = 0; }
   /** Dwell on screen, in seconds: long scenes a little longer, sleep short. */
   dwell(e) { return this.speed === 'reel' ? 11 : /^sleep/.test(e.sceneId) ? 12 : Math.min(20, 12 + e.duration * 0.8); }
   /** Follow the wall clock (see live.js). Any jump by hand leaves it again. */
@@ -19,7 +19,7 @@ export class Player {
   goto(day, slot, { event = null, instant = false, live = false } = {}) {
     if (!this.life) return;
     if (!live) this._leaveLive();
-    this.ended = false; this.day = Math.max(0, Math.min(this.life.deathDay, Math.round(day)));
+    this.ended = false; this.turning = 0; this.day = Math.max(0, Math.min(this.life.deathDay, Math.round(day)));
     const list = this.list = scheduleFor(this.life, this.day);
     slot = Math.max(0, Math.min(SLOTS - 0.01, slot ?? 0));
     this.i = Math.max(0, list.findLastIndex(e => e.slot <= slot)); this.slot = slot; this.event = event;
@@ -61,7 +61,8 @@ export class Player {
     if (!this.life || !this.entry || this.paused || this.ended && this.speed !== 'live') return;
     if (this.speed === 'live') {
       const ms = this.now(), slot = slotNow(ms);
-      if (slot < this.slot - 1 || ms - (this.checked || 0) > 60000) { this.checked = ms; if (dayOnAir(this.life, ms) !== this.liveDay || slot < this.slot - 1) return this.onNewDay(this); }
+      if (ms - (this.turning || 0) < PATIENCE) return;      // the new day is on its way: asking again would start it over
+      if (slot < this.slot - 1 || ms - (this.checked || 0) > 60000) { this.checked = ms; if (dayOnAir(this.life, ms) !== this.liveDay || slot < this.slot - 1) { this.turning = ms; return this.onNewDay(this); } }
       this.slot = slot; const i = this.list.findLastIndex(x => x.slot <= slot);
       if (i !== this.i) { this.i = i; this.event = null; this._air(); } else this.onTick(this);
       // after the bow the picture stays, with the end card over it, until the morning

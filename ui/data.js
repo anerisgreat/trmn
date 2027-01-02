@@ -1,12 +1,14 @@
 // data.js — one tidy view of a life for the UI, on top of life.js, schedule.js and chronicle.js.
-import { simulateLife, getDay, makeRng, HOBBIES } from '../life.js';
+import { simulateLife, revive, getDay, makeRng, HOBBIES } from '../life.js';
 import { EVENT_INFO as INFO } from '../life.js';
 import { stateOn, jobOn } from '../render/director.js';
 import { buildChronicle, statsUpTo } from '../chronicle.js';
 import { generateDaySchedule, slotToTime, calendarFor, EVENT_STAGING } from '../schedule.js';
 
+import { starNow } from './live.js';
 import * as World from '../world.js';
 import { mealFor, tasteOf } from '../food.js';
+import { whyOf, markText } from '../stories.js';
 import { placeFor, vehiclesOn, homeOn, keepsakesOn } from '../belongings.js';
 import { skyOver, hourOf } from '../render/director.js';
 
@@ -41,24 +43,41 @@ export const firstOf = p => typeof p?.name === 'string' ? p.name.split(' ')[0] :
 /** The life of a name in a season, on its own channel. → life or null when there is no name in it. */
 export async function castLife(name, season) {
   const [{ castName }, S] = await Promise.all([import('../names.js'), import('../seasons.js')]), s = S.seasonBy(season), who = castName(name, s.n); if (!who) return null;
-  const life = makeLife(who.seed, who);
+  const life = await loadLife(who.seed, who);
   life.channel = { name: who.last ? `${who.first} ${who.last}` : who.first, season: s.n, start: Date.parse(s.start), from: S.firstDay(life) };
   return life;
 }
-export function makeLife(seed, who) {
-  const life = simulateLife(seed >>> 0, who);
+// A life takes about half a second, on phones more: a worker does it (life-worker.js). Without one it is worked out here.
+let worker = null, lastJob = 0; const jobs = new Map();
+function hire() {
+  if (worker !== null) return worker;
+  if (typeof Worker === 'undefined' || typeof document === 'undefined') return worker = false;
+  const quit = e => { console.info('life worker:', e.message); worker?.terminate?.(); worker = false; for (const job of jobs.values()) job(null); jobs.clear(); };
+  try { worker = new Worker(new URL('./life-worker.js', import.meta.url), { type: 'module' }); } catch (e) { quit(e); return worker; }
+  worker.onerror = quit;
+  worker.onmessage = ({ data }) => { const job = jobs.get(data.id); jobs.delete(data.id); if (data.error) console.warn('life worker:', data.error); job?.(data.error ? null : data); };
+  return worker;
+}
+/** → what the worker sends back, or null when it cannot */
+const aside = job => hire() ? new Promise(done => { jobs.set(++lastJob, done); worker.postMessage({ ...job, id: lastJob }); }) : Promise.resolve(null);
+export async function loadLife(seed, who) { const r = await aside({ seed: seed >>> 0, who }); return r ? dress(revive(r.life), seed) : makeLife(seed, who); }
+/** The seed of the life on the main channel. Finding it takes a few lives. */
+export async function loadStar(ms) { return (await aside({ star: ms }))?.star ?? starNow(ms); }
+export const makeLife = (seed, who) => dress(simulateLife(seed >>> 0, who), seed);
+/** What the page wants to know besides: the events in order, with their words. */
+function dress(life, seed) {
   life.masterSeed = seed >>> 0;
   life.fullName = nameOf(life);
   life.events = [];
   for (const [day, list] of [...life.eventLog].sort((a, b) => a[0] - b[0])) for (const e of list) {
     const i = INFO[e.id] || { name: cap(e.id.replace(/_/g, ' ')), icon: '•', tone: 0, category: 'other', headline: '' };
-    life.events.push({ day, id: e.id, e, icon: i.icon, tone: i.tone, name: i.name, category: i.category, headline: headline(life, e, i, day) });
+    life.events.push({ day, id: e.id, e, icon: i.icon, tone: i.tone, name: i.name, category: i.category, headline: headline(life, e, i, day), why: whyOf(life, day, e, id => INFO[id]?.name ?? id), ...(e.mark && { mark: markText(life, life.marks.find(m => m.id === e.mark)) }) });
   }
   return life;
 }
 function headline(life, e, info, day) {
   const p = e.personId && life.people.get(e.personId);
-  return (e.adopted ? '{name} adopts {person}' : info.headline || info.name).replace(/\{name\}/g, life.name.first).replace(/\{person\}/g, firstOf(p) || 'someone').replace(/\{age\}/g, e.age ?? ageAt(day));
+  return (e.adopted ? '{name} adopts {person}' : info.headline || info.name).replace(/\{name\}/g, life.name.first).replace(/\{person\}/g, firstOf(p) || 'someone').replace(/\{thing\}/g, (e.thing || 'it').replace(`${life.name.first}'s `, 'the ')).replace(/\{age\}/g, e.age ?? ageAt(day));
 }
 
 const cache = new Map();

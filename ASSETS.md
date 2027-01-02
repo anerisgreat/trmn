@@ -64,7 +64,3 @@ node scripts/shot.mjs '/index.html?dev#seed=1&day=9000&loc=cafe&hour=20&pause=1'
 ```
 
 The preview uses plain stand-in figures on every mark, which makes collisions easy to spot. In the running site, the **Desk** tab can force any location, hour and weather.
-
-## Blender pipeline (dormant)
-
-The build still exports any `.blend` under `assets/scenes/` to GLB and packs it into `scenes.pack` (`scripts/export-glb.py`, `make-templates.py`, `pack-scenes.mjs`), but **the site no longer loads that pack**. Its "missing location" warnings during `nix build` are harmless. The old `IF_*`, `WALLS` and `FLOOR` mesh names have no effect.

@@ -1,6 +1,7 @@
 // panels.js — the programme guide: today, life log, people, numbers, awards, and the desk (settings).
 import { scheduleFor, dateOf, slotToTime, stateOn, jobOn, series, statGroups, awards, chapters, ageAt, num, esc, cap, nameOf, YEAR, makeRng, forecast, belongings, mealOn, placeOn } from './data.js';
 import * as Life from '../life.js';
+import { marksOn, markText, tieWhy } from '../stories.js';
 import { specForPerson } from '../render/characters.js';
 import { isAround, isAlive, setIds, seasonOf } from '../render/director.js';
 
@@ -42,11 +43,13 @@ function things(ctx) {
     (o.home ? `<h3>Home</h3>${facts([['Style', cap(String(o.home.style || '').replace(/_/g, ' '))], ['Town', o.home.town], ['Since age', ageAt(o.home.sinceDay)]])}` : '') +
     (o.cars.length ? `<h3>Vehicles</h3><ul class="plain">${o.cars.map(c => `<li><i class="dot" style="background:${hex(c.color)}"></i>${esc(c.name)}<small>${esc(cap(c.type))}, since age ${ageAt(c.sinceDay)}${c.wear > 0.7 ? ', falling apart' : c.wear > 0.4 ? ', well used' : ''}</small></li>`).join('')}</ul>` : '') +
     (o.taste ? `<h3>Taste</h3>${facts([['Favourite', cap(String(o.taste.favouriteName || o.taste.favourite).replace(/_/g, ' '))], ['Kitchen', cap(o.taste.cuisine)], ['Never', cap(o.taste.hates)], ['Drinks', cap(o.taste.drink)]])}` : '') +
+    (marksOn(life, d).length ? `<h3>Never forgotten</h3><ul class="plain">${[...marksOn(life, d)].reverse().map(m => `<li>${esc(markText(life, m, d))}<small>age ${ageAt(m.day)}${m.faced != null && m.faced <= d ? `, got over it at ${ageAt(m.faced)}` : ''}</small></li>`).join('')}</ul>` : '') +
+    (life.heirlooms || []).filter(x => x.history[0].day <= d).map(x => `<h3>${esc(x.name)}</h3><ul class="plain">${x.history.filter(h => h.day <= d).map(h => `<li>${esc(cap(h.text))}<small>${h.day < 0 ? `${Math.round(-h.day / YEAR)} years before the show` : `age ${ageAt(h.day)}`}</small></li>`).join('')}</ul>`).join('') +
     `<h3>On the shelf</h3>` + (o.keepsakes.length ? `<ul class="plain">${o.keepsakes.map(k => `<li>${esc(k.label)}<small>age ${ageAt(k.day)}</small></li>`).join('')}</ul>` : '<p class="empty">Nothing worth dusting yet.</p>');
 }
 const place = l => ({ home: 'Home', transit: 'Bus', venue: 'Function room', 'show/control_room': 'Control room', 'show/edge': 'The edge of the set' }[l] || cap(l.split('/').pop().replace(/_/g, ' ')) + (l.startsWith('home/') ? ', home' : l.startsWith('school/') ? ', school' : l.startsWith('university/') ? ', campus' : ''));
 const head = (h, p) => `<header><div><h2>${esc(h)}</h2>${p ? `<p>${esc(p)}</p>` : ''}</div><button class="x" data-close aria-label="Close panel">×</button></header>`;
-const logRow = e => `<li><button data-ev="${e.i}"><span class="ic" aria-hidden="true">${e.icon}</span><span>${esc(e.headline || e.name)}<small>${esc(e.name)}, age ${ageAt(e.day)}, day ${num(e.day)}</small></span></button></li>`;
+const logRow = e => `<li><button data-ev="${e.i}"><span class="ic" aria-hidden="true">${e.icon}</span><span>${esc(e.headline || e.name)}<small>${esc(e.name)}, age ${ageAt(e.day)}, day ${num(e.day)}</small>${e.why ? `<small>${esc(e.why)}</small>` : ''}${e.mark ? `<small><b>Stays:</b> ${esc(e.mark)}</small>` : ''}</span></button></li>`;
 
 const DULL = new Set(['illness_recovery', 'health_recovery_boost', 'injury_minor', 'illness_acute', 'gain_friend', 'lose_friend']);
 function log(ctx) {
@@ -78,8 +81,8 @@ function people(ctx) {
   const row = p => {
     const alive = isAlive(p, d), here = isAround(p, d), age = Math.max(0, Math.floor((Math.min(d, p.deathDay) - p.birthDay) / YEAR));
     const left = p.leftOnDay != null && d >= p.leftOnDay ? (/^spouse/.test(p.id) ? 'former ' + roleName(p).toLowerCase() : 'former partner') : null;
-    const lost = p.lostOnDay != null && d >= p.lostOnDay ? { drifted: 'drifted apart', moved: 'moved away', death: '' }[p.lostCause] ?? 'lost touch' : null;
-    return `<li class="${here ? '' : 'gone'}">${avatar(p, d, life)}<span><b>${esc(nameOf(p) || roleName(p))}</b><small>${esc([left ? cap(left) : roleName(p), age >= 20 && p.occupation, lost].filter(Boolean).join(', '))}</small></span><span class="age">${alive ? age : `died at ${age}`}</span></li>`;
+    const lost = p.lostOnDay != null && d >= p.lostOnDay ? { quarrel: 'not speaking', drifted: 'drifted apart', moved: 'moved away', death: '' }[p.lostCause] ?? 'lost touch' : null;
+    return `<li class="${here ? '' : 'gone'}">${avatar(p, d, life)}<span><b>${esc(nameOf(p) || roleName(p))}</b><small>${esc([left ? cap(left) : roleName(p), age >= 20 && p.occupation, lost, here && tieWhy(p, d)?.words].filter(Boolean).join(', '))}</small></span><span class="age">${alive ? age : `died at ${age}`}</span></li>`;
   };
   const alive = [...life.people.values()].filter(p => isAround(p, d) && !/^pet/.test(p.id)).length;
   return head('People', `${alive} in ${life.traits.sex ? 'his' : 'her'} life today`) + Object.entries(G).filter(g => g[1].length).map(([t, list]) =>

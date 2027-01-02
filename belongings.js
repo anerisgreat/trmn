@@ -3,6 +3,7 @@
 // Offsets: 2300000+day vehicles · 2340000+day keepsakes · 2380000 homes, family car · 2390000 venues of a town · 2420000 today's venue
 import { makeRng, getDay, F, FIELDS } from './life.js';
 import { climateOf } from './world.js';
+import { heirloomsOn } from './stories.js';
 
 const YEAR = 365.25;
 const clamp = (v, lo = 0, hi = 1) => v < lo ? lo : v > hi ? hi : v;
@@ -236,7 +237,8 @@ export function placeFor(life, day, location) {
 }
 
 // ─── KEEPSAKES ────────────────────────────────────────────────────────────────
-export const KEEPSAKES = ['trophy', 'photo', 'souvenir_snow', 'shell', 'postcard', 'medal', 'ticket', 'diploma', 'ring_box', 'baby_shoes', 'guitar', 'painting', 'plant', 'pet_bowl', 'record', 'book', 'vase', 'letter', 'globe', 'jersey', 'ship_bottle'];
+export const KEEPSAKES = ['trophy', 'photo', 'souvenir_snow', 'shell', 'postcard', 'medal', 'ticket', 'diploma', 'ring_box', 'baby_shoes', 'guitar', 'painting', 'plant', 'pet_bowl', 'record', 'book', 'vase', 'letter', 'globe', 'jersey', 'ship_bottle',
+  'pocket_watch', 'music_box', 'compass', 'fountain_pen', 'tea_pot', 'recipe_book', 'pocket_knife', 'chess_king', 'quilt', 'mantel_clock'];      // the second row: heirlooms (stories.js)
 // event: [[id, chance, label…]…]. {p} the person, {t} the town, {a} the age, {trip} where the journey went.
 const KEEP = {
   sports_win: [['trophy', 1, 'School trophy, slightly dented', 'First place, in a field of six', 'A cup with somebody else’s name spelled right']], science_fair: [['medal', 0.7, 'Science fair ribbon, volcano division']], school_play: [['photo', 0.6, 'School play: third tree from the left', 'The school play, seen from row nine']],
@@ -286,5 +288,6 @@ const shelfOf = once(life => {
   }
   return out.reverse();
 });
+const lastOf = (life, x, day) => { const d = x.history.findLast(h => h.day <= day).day; return { day: d, eventId: (life.eventLog.get(d) || []).find(e => e.thing === x.name || x.made)?.id }; };
 /** Things kept from this very life, newest first. Fire, burglars, divorce and the care home take some away. */
-export function keepsakesOn(life, day) { return shelfOf(life).filter(k => k.day <= day && (!k.gone || k.gone > day)).map(({ id, day, eventId, label }) => ({ id, day, eventId, label })); }
+export function keepsakesOn(life, day) { return heirloomsOn(life, day).map(x => ({ id: x.kind, ...lastOf(life, x, day), label: x.name })).concat(shelfOf(life).filter(k => k.day <= day && (!k.gone || k.gone > day)).map(({ id, day, eventId, label }) => ({ id, day, eventId, label }))).sort((a, b) => b.day - a.day); }

@@ -489,7 +489,7 @@ export function specForProtagonist({ masterSeed = 1, traits = {}, day = 0, state
   if (o.shoe != null && !o.boot) o.shoe = accent; if (o.top === 'gown' && o.tc !== accent) o.stripe = accent;
   if (o.tie != null && !/bride|judge/.test(o.top)) o.tie = accent;
   // Nothing that looks like bare skin from across the room.
-  if (/pyjama|sweater|tee|cardigan|longsleeve|suit/.test(o.top) && far(o.tc, s.skin) < 0.24) { const c = [0x6f93b8, 0x5f8f8a, 0x8a6b9e][seed % 3 >>> 0] ?? 0x6f93b8; if (o.bc === o.tc) o.bc = c; o.tc = c; }
+  if (/pyjama|sweater|tee|cardigan|longsleeve|suit/.test(o.top) && far(o.tc, s.skin) < 0.24) { const c = [0x6f93b8, 0x5f8f8a, 0x8a6b9e][(masterSeed >>> 0) % 3] ?? 0x6f93b8; if (o.bc === o.tc) o.bc = c; o.tc = c; }
   if (o.bot === 'pants' && far(o.bc, s.skin) < 0.16) o.bc = 0x4f5a6b;
   if (o.tc !== accent && o.sc !== accent && o.under !== accent && A >= 1.6 && o.tie == null && o.stole == null && !o.acc.includes('scarf') && !/gown|swim|onepiece|tank|pyjama|bathrobe|patient|wetsuit|none/.test(o.top)) { o.acc = [...o.acc, 'neckerchief']; o.tie = accent; }
   if (state.health < 25 && A > 60) s.cane = true;
@@ -827,7 +827,6 @@ function buildHead(D, s, o) {
   for (const x of [-1, 1]) b.loft([{ y: -h * E.lobe * 0.03, w: w * 0.055, d: d * E.s * lerp(0.35, 0.72, E.lobe) }, { y: h * E.s * 0.3, w: w * 0.08, d: d * E.s * 0.72 }, { y: h * E.s * 0.75, w: w * 0.1, d: d * E.s * 1.02, z: -d * 0.01 }, { y: h * E.s * (1.12 + E.tip * 0.22), w: w * 0.05, d: d * E.s * lerp(0.78, 0.3, E.tip), z: -d * 0.02 }], dk(sk, 0.02), { x: x * w * 0.515, y: h * E.y, z: -d * 0.02, rz: -x * (0.06 + E.out * 0.5), ry: x * E.out * 0.55 });
   hair(b, D, s, o, ring); if (s.beard) beard(b, D, s, ring);
   hat(b, D, s, o, ring);
-  if (s.glasses) glasses(b, D, s);
   const ex = w * 0.57, muff = /headphones|headset|hijab|ushanka|earmuffs|rainhood|swimcap|wig|beeveil/.test(o.hat ?? '');
   if (s.earrings && !muff) for (const x of [-1, 1]) b.add(ball(h * 0.035, 0xe5b84a, x * ex, h * 0.27, 0, 0));
   if (s.hearing && !muff) { b.loft([{ y: 0, w: w * 0.06, d: d * 0.09 }, { y: h * 0.2, w: w * 0.06, d: d * 0.08 }], 0xd9c3a5, { x: -ex - w * 0.01, y: h * 0.36, z: -d * 0.1 }); b.add(beam([-ex - w * 0.02, h * 0.54, -d * 0.08], [-ex - w * 0.02, h * 0.44, d * 0.04], 0.012, 0xeadcc4)); }
@@ -1336,7 +1335,7 @@ class Rig {
       this.mix('R', e); return;
     }
     if (!calm || this.still) return;
-    const P = 7 + ph * 5, n = floor(T / P), u = T / P - n, e = smooth(clamp(min(u / 0.1, (0.62 - u) / 0.1))), r = noise(n, sd + 11) * 1.5; if (e <= 0 || r >= 1) return;
+    const P = 7 + ph * 5, n = floor(T / P), u = T / P - n, e = this.pensive && seated ? 1 : smooth(clamp(min(u / 0.1, (0.62 - u) / 0.1))), r = this.pensive && seated ? 0.2 : noise(n, sd + 11) * 1.5; if (e <= 0 || r >= 1) return;
     const k = floor(r * 6), kid = spec.age < 12;
     this.keep('R');
     if (k === 0) { const [y, z] = this.face(0.92, -D.headD * 0.42, v[C.hp]); this.hand('R', D.headW * 0.5, y + 0.012 * sin(T * 13), z, 1, -0.2, 0.3); v[C.hr] -= 0.1 * e; this.mix('R', e); }   // scratches the head
@@ -1347,7 +1346,7 @@ class Rig {
     }
     else if (k === 2) { if (!seated) { v[C.hop] += 0.04 * abs(sin(T * 6)) * e; this.arm('R', 0.5 * sin(T * 6), 0.2, 0.2); this.mix('R', e); this.keep('L'); this.arm('L', -0.5 * sin(T * 6), 0.2, 0.2); this.mix('L', e); } } // a child that cannot stand still
     else if (k === 3 && this.free) { this.keep('L'); this.hand('L', W * 0.2, -0.3 * A, 0.5 * A, 1, -0.3, 0); this.mix('L', e); v[C.hp] += 0.3 * e; v[C.look] *= 1 - e; }                              // the time
-    else if (k === 4 && this.vig > 0.75) { this.arm('R', 2.6, 0.35, 0.9); this.mix('R', e); this.keep('L'); this.arm('L', 2.6, 0.35, 0.9); this.mix('L', e); v[C.sp] -= 0.1 * e; v[C.hp] -= 0.15 * e; }     // a stretch
+    else if (k === 4 && this.vig > 0.75 && !seated) { this.arm('R', 2.6, 0.35, 0.9); this.mix('R', e); this.keep('L'); this.arm('L', 2.6, 0.35, 0.9); this.mix('L', e); v[C.sp] -= 0.1 * e; v[C.hp] -= 0.15 * e; }     // a stretch
     else if (k === 5 && !seated) { this.arm('R', -0.62, -0.02, 0.75, 0.9); this.mix('R', e); this.keep('L'); this.arm('L', -0.62, -0.02, 0.75, 0.9); this.mix('L', e); v[C.sp] -= 0.03 * e; }                    // hands behind the back
   }
   /** In a wheelchair: the same acting from the waist up. */
@@ -1455,7 +1454,7 @@ export function makeCharacter(spec) {
   const body = joint(root, 0, D.leg, 0), spine = joint(body, 0, 0, 0), head = joint(spine, 0, D.T + D.neck, 0), own = [];
   root.userData.person = D.H * 0.88; root.userData.eye = D.H * 0.88;
   const put = (j, b, m) => { const k = b.mesh(m); j.add(k); own.push(k); return k; };
-  put(body, buildPelvis(D, o, s)); const torsoMesh = put(spine, buildTorso(D, s, o)); put(head, buildHead(D, s, o));
+  put(body, buildPelvis(D, o, s)); const torsoMesh = put(spine, buildTorso(D, s, o)); put(head, buildHead(D, s, o)); let specs = null; if (s.glasses) { const b = new Build(); glasses(b, D, s); specs = put(head, b); }      // on their own, so that they come off for the night
   const atHem = (h, kn) => abs(min(hem, D.thigh) * sin(h) + max(0, hem - D.thigh) * sin(h - kn)), hemWide = (o.flare ?? (o.skirt ? 1.6 : 1.38)) * 1.12;      // how far a leg is from the middle where the hem is
   const arms = {}, legs = {}, hem = hemOf(D, o), tucks = []; let tucked = false;
   for (const [k, g] of [['L', 1], ['R', -1]]) {
@@ -1560,6 +1559,7 @@ export function makeCharacter(spec) {
     /** Holds still and looks ahead, as for a photograph. */
     still(on = true) { rig.still = on; manual = on ? 0 : null; },
     say(on) { saying = !!on; rig.say = saying; },
+    pensive(on = true) { rig.pensive = on; },      // seated: chin on hand, lost in thought
     lookAt(y) { manual = y == null ? null : clamp(y, -1.1, 1.1); },
     update(t, dt = 0.016) {
       if (dead) return; T = t; dt = clamp(dt, 0, 0.1);
@@ -1595,7 +1595,7 @@ export function makeCharacter(spec) {
       for (let i = 0; i < floorGear.length; i++) floorGear[i].tick?.(v, rig.T, pose);
       // face
       const talking = saying ?? (pose === 'talk' || pose === 'sing'), phase = pose === 'talk' && saying == null ? sin(t * 0.55 + ph * 40) > -0.2 : true, u = t * (pose === 'sing' ? 2.4 : 7.5) + ph * 20, mouth = talking && phase ? MOUTHS[floor(noise(floor(u), s.seed) * 7)] : 0;
-      const asleep = pose === 'sleep', bt = t / (2.1 + ph * 1.3) + ph, bn = floor(bt), bf = bt - bn - noise(bn, s.seed + 21) * 0.6, bl = !asleep && noise(bn, s.seed + 22) < 0.85 && ((bf > 0 && bf < 0.05) || (noise(bn, s.seed + 23) < 0.2 && bf > 0.1 && bf < 0.14));
+      const asleep = pose === 'sleep'; if (specs) specs.visible = !asleep; const bt = t / (2.1 + ph * 1.3) + ph, bn = floor(bt), bf = bt - bn - noise(bn, s.seed + 21) * 0.6, bl = !asleep && noise(bn, s.seed + 22) < 0.85 && ((bf > 0 && bf < 0.05) || (noise(bn, s.seed + 23) < 0.2 && bf > 0.1 && bf < 0.14));
       let e2 = asleep ? 'asleep' : pose === 'cry' ? 'sad' : expr;
       if (e2 === 'neutral') { if (pose === 'sick') e2 = 'sick'; else if (pose === 'hug') e2 = 'love'; else if (pose === 'cheer' || pose === 'dance') e2 = 'happy'; else if (CONCENTRATE.has(pose) && mouth === 0) e2 = 'focus'; }
       if (!bl && mouth === 0 && !asleep) { const m = floor(t / 2.6 + ph * 5), q = noise(m, s.seed + 41); if (e2 === 'neutral' && q < (mate ? 0.4 : 0.22)) e2 = 'smile'; else if (e2 === 'happy' && q < 0.5) e2 = 'smile'; else if (e2 === 'sad' && q < 0.25 && pose !== 'cry') e2 = 'sleepy'; }
